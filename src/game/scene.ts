@@ -327,7 +327,8 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
       targetBackground.setHex(sceneKind === 'coat' ? 0xF2DFD0 : sceneKind === 'concert' ? 0xDCE4EE : sceneKind === 'summary' ? 0xDCEBDC : 0xDDEBE4)
     }
     const isDouble = branch?.ending === 'double' && ['settlement', 'compare'].includes(snapshot.screen)
-    confetti.visible = Boolean(isDouble)
+    const purchaseCelebration = snapshot.screen === 'feedback' && Boolean(snapshot.feedback && snapshot.feedback.amount < 0 && EVENT_MAP.get(snapshot.feedback.eventId)?.kind === 'optional')
+    confetti.visible = Boolean(isDouble || purchaseCelebration)
   }
 
   const resize = (): void => {

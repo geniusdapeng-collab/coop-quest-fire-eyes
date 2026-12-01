@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "verify": "node scripts/verify-game.mjs",
-    "verify:acceptance": "node scripts/browser-acceptance.mjs"
+    "verify:acceptance": "node scripts/browser-acceptance.mjs",
+    "verify:conflict": "node scripts/browser-conflict.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.17.3",

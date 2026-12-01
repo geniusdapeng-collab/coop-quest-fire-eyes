@@ -193,7 +193,18 @@ export const EVENTS: EventDef[] = ([
 
 export const EVENT_MAP = new Map(EVENTS.map((event) => [event.id, event]))
 
+export const FUTURE_BASIC_LIFE = [
+  { date: '2027-01-03', label: '次月第一周基础生活', amount: 350 },
+  { date: '2027-01-10', label: '次月第二周基础生活', amount: 400 },
+  { date: '2027-01-17', label: '次月第三周基础生活', amount: 350 },
+  { date: '2027-01-24', label: '次月第四周基础生活', amount: 400 },
+] as const
+
 export const ENDINGS: Record<EndingCode, { label: string; eyebrow: string; description: string }> = {
+  crash: {
+    label: '现金断崖', eyebrow: '恭喜之后，账单追上来了',
+    description: '可自由花的钱已经没有了。接下来的必要开支仍在发生；这不是惩罚，而是这条消费时间线终于露出了代价。',
+  },
   deficit: {
     label: '确定缺口', eyebrow: '这条时间线停在这里',
     description: '不是人生失败，只是这条路线在固定支出到期时不够用。回到一个决定前，再试一种排法。',

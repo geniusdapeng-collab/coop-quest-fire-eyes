@@ -1,0 +1,117 @@
+import { chromium } from 'playwright'
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { extname, join, resolve, sep } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import assert from 'node:assert/strict'
+
+const ROOT = resolve(new URL('../', import.meta.url).pathname)
+const DIST = join(ROOT, 'dist')
+const SHOTS = join(ROOT, 'verification-shots')
+mkdirSync(SHOTS, { recursive: true })
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' }
+const server = createServer(async (req, res) => {
+  try {
+    const raw = req.url === '/' ? '/index.html' : decodeURIComponent(req.url.split('?')[0])
+    const file = resolve(DIST, '.' + raw)
+    if (file !== DIST && !file.startsWith(DIST + sep)) throw new Error('forbidden')
+    const data = await readFile(file)
+    res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' })
+    res.end(data)
+  } catch { res.writeHead(404).end() }
+})
+await new Promise((resolveListen) => server.listen(0, resolveListen))
+const origin = `http://127.0.0.1:${server.address().port}`
+const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader'] })
+const context = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true })
+const page = await context.newPage()
+const errors = []
+const missing = []
+page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
+page.on('pageerror', (error) => errors.push(String(error)))
+page.on('response', (response) => { if (response.status() === 404) missing.push(response.url()) })
+const state = () => page.evaluate(() => window.__coopDebug())
+const eventId = () => page.evaluate(() => window.__coopEvent())
+const shot = (name) => page.screenshot({ path: join(SHOTS, name), fullPage: true })
+
+try {
+  await page.goto(origin, { waitUntil: 'networkidle' })
+  await page.waitForFunction(() => window.__GAME_READY__ === true)
+  await page.getByRole('button', { name: '开始试玩' }).click()
+  await page.getByRole('button', { name: /收下 6,000 元/ }).click()
+
+  for (let guard = 0; guard < 90; guard++) {
+    const current = await state()
+    if (current.screen === 'settlement') break
+    if (current.screen === 'map') {
+      await page.locator('.map-screen .button.primary').first().click()
+      continue
+    }
+    if (current.screen === 'event') {
+      const id = await eventId()
+      if (id === 'concert-10') {
+        assert.equal(await page.locator('.option-card.purchase').count(), 1)
+        assert.equal(await page.locator('.option-card.choice').count(), 1)
+        await shot('conflict-01-options.png')
+        await page.locator('.option-card.purchase').click()
+        assert.equal(await page.locator('.purchase-success').count(), 1)
+        assert.equal(await page.locator('.balance-change').count(), 0)
+        await shot('conflict-02-success.png')
+        await page.getByRole('button', { name: '继续下一件事' }).click()
+        assert.equal((await state()).screen, 'event')
+        assert.equal(await eventId(), 'upgrade-11')
+        console.log('PURCHASE CTA + CELEBRATION + DIRECT NEXT OK')
+        continue
+      }
+      if (id === 'coat-20') {
+        await shot('conflict-03-coat-options.png')
+        await page.locator('.option-card.purchase').click()
+        assert.equal((await state()).feedback.crash.shortfall, 70)
+        assert.equal(await page.locator('.purchase-success').count(), 1)
+        await shot('conflict-04-celebrate-before-crash.png')
+        await page.getByRole('button', { name: '继续下一件事' }).click()
+        const crashed = await state()
+        assert.equal(crashed.branches.find((branch) => branch.id === crashed.activeBranchId).ending, 'crash')
+        await shot('conflict-05-cash-crash.png')
+        console.log('CASH CRASH OK: 680 balance / 750 required / 70 shortfall / 11 days')
+        break
+      }
+      await page.locator('.option-card').nth(0).click()
+      continue
+    }
+    if (current.screen === 'feedback') {
+      await page.locator('.feedback-screen .button.primary').click()
+      continue
+    }
+    throw new Error(`Unexpected screen ${current.screen}`)
+  }
+
+  await page.getByRole('button', { name: '回到一个消费决定前' }).click()
+  await page.locator('.rewind-card').filter({ hasText: '黄鼠狼叼来了外套券' }).click()
+  await page.locator('.option-card').nth(2).click()
+  await page.locator('.feedback-screen .button.primary').click()
+  for (let guard = 0; guard < 60; guard++) {
+    const current = await state()
+    if (current.screen === 'settlement') break
+    if (current.screen === 'map') await page.locator('.map-screen .button.primary').first().click()
+    else if (current.screen === 'event') await page.locator('.option-card').nth(0).click()
+    else if (current.screen === 'feedback') await page.locator('.feedback-screen .button.primary').click()
+    else throw new Error(`Unexpected recovery screen ${current.screen}`)
+  }
+  const recovered = await state()
+  const active = recovered.branches.find((branch) => branch.id === recovered.activeBranchId)
+  assert.equal(active.ending, 'grounded')
+  assert.equal(active.records.at(-1).after, 900)
+  const old = recovered.branches.find((branch) => branch.id === active.parentId)
+  assert.equal(old.ending, 'crash')
+  assert.equal(old.records.at(-1).after, 680)
+  await shot('conflict-06-recovered.png')
+  console.log('RECOVER FROM CRASH OK: new route 900 grounded, old route 680 crash')
+
+  assert.deepEqual(errors, [])
+  assert.deepEqual(missing, [])
+  console.log('CONFLICT BROWSER OK: zero console errors, zero 404s')
+} finally {
+  await browser.close()
+  server.close()
+}

@@ -59,10 +59,16 @@ describe('6,000 元发薪月固定路线', () => {
     expect(summary.upgrades).toBe(0)
   })
 
-  it('H：习惯对照，月底 0 元进入月光结局', () => {
+  it('H：连续消费在 12 月 20 日触发 70 元现金缺口', () => {
     const store = playRoute('H')
-    expect(store.getSummary()!.balance).toBe(0)
-    expect(store.getSummary()!.ending).toBe('moonlight')
+    const branch = store.getActiveBranch()!
+    expect(getBalance(branch)).toBe(680)
+    expect(branch.ending).toBe('crash')
+    expect(branch.settledDay).toBe(20)
+    expect(branch.crash?.required).toBe(750)
+    expect(branch.crash?.shortfall).toBe(70)
+    expect(branch.crash?.remainingMonthDays).toBe(11)
+    expect(branch.crash?.items.map((item) => item.amount)).toEqual([400, 350])
   })
 
   it('A／B／C 的 31 天逐日余额全部符合执行包', () => {
@@ -99,6 +105,24 @@ describe('分支回溯与隔离', () => {
     store.fastForward()
     expect(store.getSummary()!.balance).toBe(1620)
     expect(store.getSummary()!.ending).toBe('double')
+  })
+
+  it('断崖前必须先停留购买成功反馈，继续后才结算冲突', () => {
+    const store = new GameStore(false)
+    store.confirmNewMonth()
+    let guard = 0
+    while (guard++ < 50 && store.getNextEvent()?.id !== 'coat-20') {
+      const event = store.getNextEvent()!
+      store.choose(event.id, routeOption('H', event))
+      store.continueAfterFeedback()
+    }
+    store.choose('coat-20', 'buy')
+    expect(store.getSnapshot().screen).toBe('feedback')
+    expect(store.getActiveBranch()!.status).toBe('playing')
+    expect(store.getSnapshot().feedback?.crash?.shortfall).toBe(70)
+    store.continueAfterFeedback()
+    expect(store.getSnapshot().screen).toBe('settlement')
+    expect(store.getActiveBranch()!.ending).toBe('crash')
   })
 
   it('重复选择同一事件不会重复扣款', () => {

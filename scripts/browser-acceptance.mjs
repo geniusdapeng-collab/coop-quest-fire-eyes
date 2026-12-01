@@ -56,6 +56,7 @@ async function state(page) {
 }
 
 async function shot(page, name, fullPage = false) {
+  if (process.env.FAST === '1') return
   await page.screenshot({ path: join(SHOTS, name), fullPage })
 }
 
@@ -221,7 +222,6 @@ try {
     const branch = snapshot.branches.find((item) => item.id === snapshot.activeBranchId)
     branch.records[branch.records.length - 1].after = 100
   })
-  await deficit.page.locator('.map-screen .button.primary').click()
   await deficit.page.locator('.option-card').nth(0).click()
   const deficitState = await state(deficit.page)
   assert.equal(deficitState.branches[0].ending, 'deficit')

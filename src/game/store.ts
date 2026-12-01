@@ -1,6 +1,6 @@
 import { ENDINGS, EVENT_MAP, KEY_EVENTS, MONTH } from './content'
 import {
-  createBranch, createRewindBranch, getBalance, getComparePair, getNextEvent,
+  createBranch, createRewindBranch, getBalance, getCashCrash, getComparePair, getNextEvent,
   getOptionalRecords, getOption, getSummary, nowIso, resolveEnding,
 } from './model'
 import { storage } from './storage'
@@ -149,6 +149,11 @@ export class GameStore {
     this.emit()
   }
 
+  openMap(): void {
+    const branch = this.requireActive()
+    if (branch.status === 'playing') this.patch({ screen: 'map', resumeScreen: 'map', notice: null })
+  }
+
   goToNextEvent(): void {
     const branch = this.requireActive()
     const next = getNextEvent(branch)
@@ -186,6 +191,20 @@ export class GameStore {
     this.emit()
   }
 
+  private enterCashCrash(branch: Branch, crash: NonNullable<FeedbackState['crash']>): void {
+    branch.status = 'settled'
+    branch.ending = 'crash'
+    branch.settledDay = crash.day
+    branch.crash = crash
+    branch.inherited = {}
+    this.touch(branch)
+    this.state = {
+      ...this.state, screen: 'settlement', resumeScreen: 'settlement', feedback: null,
+      notice: `现金断崖：未来 14 天必要开支 ${crash.required} 元，缺口 ${crash.shortfall} 元。`,
+    }
+    this.emit()
+  }
+
   choose(eventId: string, optionId: string): boolean {
     const branch = this.requireActive()
     if (branch.status !== 'playing') return false
@@ -206,6 +225,7 @@ export class GameStore {
     const feedback: FeedbackState = {
       branchId: branch.id, eventId, optionId, before, after: getBalance(branch),
       amount: option.amount, role: option.role, text: option.feedback,
+      crash: next.kind === 'optional' && option.amount < 0 ? getCashCrash(branch, next.day) : null,
     }
     this.state = {
       ...this.state, screen: 'feedback', resumeScreen: 'feedback', feedback, notice: null,
@@ -216,15 +236,23 @@ export class GameStore {
 
   continueAfterFeedback(): void {
     const branch = this.requireActive()
+    const crash = this.state.feedback?.crash
+    if (crash && branch.status === 'playing') {
+      this.enterCashCrash(branch, crash)
+      return
+    }
     if (branch.status === 'settled') {
       this.patch({ screen: 'settlement', resumeScreen: 'settlement' })
       return
     }
-    if (!getNextEvent(branch)) {
+    const next = getNextEvent(branch)
+    if (!next) {
       this.settleActive(branch)
       return
     }
-    this.patch({ screen: 'map', resumeScreen: 'map' })
+    // 回溯后仍提供“沿用并快进”的地图入口；普通消费庆祝后直接推进，不强制看余额账页。
+    const destination = Object.keys(branch.inherited).length ? 'map' : 'event'
+    this.patch({ screen: destination, resumeScreen: destination, notice: null })
   }
 
   private settleActive(branch: Branch): void {
@@ -280,8 +308,22 @@ export class GameStore {
         this.emit()
         return
       }
+      const before = getBalance(branch)
       this.applyRecord(branch, next, option)
       applied++
+      const crash = option.amount < 0 ? getCashCrash(branch, next.day) : null
+      if (crash) {
+        this.state = {
+          ...this.state, screen: 'feedback', resumeScreen: 'feedback', notice: null,
+          feedback: {
+            branchId: branch.id, eventId: next.id, optionId: option.id,
+            before, after: getBalance(branch), amount: option.amount,
+            role: option.role, text: option.feedback, crash,
+          },
+        }
+        this.emit()
+        return
+      }
     }
     this.patch({ notice: '快进已暂停，请从当前日期继续。' })
   }
@@ -340,7 +382,7 @@ export class GameStore {
 
   openDecision(): void {
     const branch = this.requireActive()
-    if (branch.status !== 'settled' || branch.ending === 'deficit') return
+    if (branch.status !== 'settled' || branch.settledDay !== MONTH.days || branch.ending === 'deficit' || branch.ending === 'crash') return
     const records = getOptionalRecords(branch)
     const preferred = KEY_EVENTS.map((id) => records.find((record) => record.eventId === id)).find(Boolean)
     const draft = preferred ?? records[0]

@@ -1,5 +1,5 @@
-import { A_UPGRADE_DAYS, ENDINGS, EVENTS, EVENT_MAP, MONTH } from './content'
-import type { Branch, BranchSummary, DecisionRecord, EndingCode, EventDef, OptionDef } from './types'
+import { A_UPGRADE_DAYS, ENDINGS, EVENTS, EVENT_MAP, FUTURE_BASIC_LIFE, MONTH } from './content'
+import type { Branch, BranchSummary, CashCrash, DecisionRecord, EndingCode, EventDef, OptionDef } from './types'
 
 export function nowIso(): string {
   return new Date().toISOString()
@@ -19,7 +19,7 @@ export function createBranch(id: string, number: number, parentId: string | null
     id, number, parentId, rewindEventId: null,
     decisions: { 'salary-01': 'receive' }, inherited: {}, records: [initialRecord()],
     status: 'playing', ending: null, settledDay: null, deficitAmount: 0,
-    deficitEventTitle: null, createdAt: timestamp, updatedAt: timestamp,
+    deficitEventTitle: null, crash: null, createdAt: timestamp, updatedAt: timestamp,
   }
 }
 
@@ -52,6 +52,34 @@ export function getRemainingFixed(branch: Branch): number {
     }
   }
   return total
+}
+
+export function getCashCrash(branch: Branch, day: number): CashCrash | null {
+  // 在仍留有至少一周调整空间时揭示；12 月 24 日后进入既有月末结局。
+  if (day > 24) return null
+  const now = Date.UTC(MONTH.year, MONTH.month - 1, day)
+  const horizon = now + 14 * 24 * 60 * 60 * 1000
+  const items: CashCrash['items'] = []
+  for (const event of EVENTS) {
+    if (event.kind !== 'fixed' || branch.decisions[event.id] !== undefined) continue
+    const timestamp = Date.UTC(MONTH.year, MONTH.month - 1, event.day)
+    if (timestamp > now && timestamp <= horizon) {
+      items.push({ date: `12 月 ${event.day} 日`, label: event.title, amount: Math.abs(event.options[0].amount) })
+    }
+  }
+  for (const future of FUTURE_BASIC_LIFE) {
+    const [year, month, futureDay] = future.date.split('-').map(Number)
+    const timestamp = Date.UTC(year, month - 1, futureDay)
+    if (timestamp > now && timestamp <= horizon) items.push({ date: `1 月 ${futureDay} 日`, label: future.label, amount: future.amount })
+  }
+  const required = items.reduce((sum, item) => sum + item.amount, 0)
+  const balance = getBalance(branch)
+  if (!required || balance >= required) return null
+  return {
+    day, balance, required, shortfall: required - balance,
+    remainingMonthDays: MONTH.days - day,
+    items,
+  }
 }
 
 export function getNextFixed(branch: Branch): EventDef | null {
@@ -121,7 +149,7 @@ export function createRewindBranch(source: Branch, eventId: string, id: string, 
     id, number, parentId: source.id, rewindEventId: eventId,
     decisions, inherited, records: before,
     status: 'playing', ending: null, settledDay: null, deficitAmount: 0,
-    deficitEventTitle: null, createdAt: timestamp, updatedAt: timestamp,
+    deficitEventTitle: null, crash: null, createdAt: timestamp, updatedAt: timestamp,
   }
 }
 

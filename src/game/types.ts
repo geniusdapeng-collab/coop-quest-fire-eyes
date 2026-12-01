@@ -24,7 +24,7 @@ export type SceneKind =
   | 'fixed'
   | 'summary'
 
-export type EndingCode = 'deficit' | 'missed' | 'moonlight' | 'grounded' | 'double'
+export type EndingCode = 'deficit' | 'crash' | 'missed' | 'moonlight' | 'grounded' | 'double'
 export type CardStatus = 'pending' | 'done' | 'skipped' | 'rescheduled'
 
 export interface OptionDef {
@@ -63,6 +63,15 @@ export interface DecisionRecord {
   after: number
 }
 
+export interface CashCrash {
+  day: number
+  balance: number
+  required: number
+  shortfall: number
+  remainingMonthDays: number
+  items: { date: string; label: string; amount: number }[]
+}
+
 export interface Branch {
   id: string
   number: number
@@ -76,6 +85,7 @@ export interface Branch {
   settledDay: number | null
   deficitAmount: number
   deficitEventTitle: string | null
+  crash: CashCrash | null
   createdAt: string
   updatedAt: string
 }
@@ -89,6 +99,7 @@ export interface FeedbackState {
   amount: number
   role: OptionDef['role']
   text: string
+  crash: CashCrash | null
 }
 
 export interface DecisionCard {
