@@ -7,11 +7,11 @@ import {
   Waves, X,
 } from 'lucide-react'
 import { BATTLE_COPY, ENDINGS, EVENT_MAP, MONTH, PRODUCT_DETAILS, PRODUCT_MEDIA, eventDate, productMediaFor, shortDate } from '@/game/content'
-import { getBalance, getCurrentDay, getOptionalRecords, getPurchaseStreak, getSummary, needsPurchaseBattle } from '@/game/model'
+import { getBalance, getCurrentDay, getOptionalRecords, getPurchaseStreak, getShoppingBreakdown, getSummary, needsPurchaseBattle } from '@/game/model'
 import { gameStore } from '@/game/store'
 import { characterSpeech } from '@/game/speech'
 import type { SfxId } from '@/game/audio'
-import type { Branch, DecisionCard, GameSnapshot } from '@/game/types'
+import type { Branch, DecisionCard, GameSnapshot, ShoppingBreakdown } from '@/game/types'
 
 export function money(value: number): string {
   return `${value < 0 ? '−' : ''}${Math.abs(value).toLocaleString('zh-CN')}`
@@ -422,6 +422,7 @@ function SettlementScreen({ playSound }: { playSound: (id: SfxId) => void }) {
       <OutcomeRow label="看海留下 1,200 元" done={!deficit && summary.seaReady} detail={deficit ? '本局提前结算' : summary.seaReady ? '愿望已达成' : `还差 ${money(MONTH.seaGoal - summary.balance)} 元`} />
       <OutcomeRow label="把喜欢的外套带回来" done={summary.coat} neutral detail={summary.coat ? '900 元 · 这是你的选择，不是扣分项' : '本局没有购买外套'} />
     </div>
+    <ShoppingList branch={branch} />
     <div className="settlement-actions">
       <button className="button primary large full" onClick={() => { playSound('ui'); gameStore.openRewind() }}><RotateCcw size={19} />回到一个决定前</button>
       <div className="button-grid"><button className="button secondary" onClick={() => gameStore.openReplay()}><History size={18} />逐笔回放</button><button className="button secondary" onClick={() => { playSound('move'); gameStore.restartMonth() }}><Play size={18} />从月初重开</button></div>
@@ -429,6 +430,38 @@ function SettlementScreen({ playSound }: { playSound: (id: SfxId) => void }) {
       {!deficit && <button className="button ghost full" onClick={() => gameStore.openDecision()}><NotebookPen size={18} />保存一张本地决定卡</button>}
     </div>
   </div>
+}
+
+function shoppingCritique(branch: Branch, shopping: ShoppingBreakdown): string {
+  const biggest = shopping.biggest
+  if (branch.ending === 'crash') {
+    if (!biggest) return '这次不是“突然没钱”，是账单一直在等你停下来。别再把它叫意外。'
+    return `别装了，这不是突然没钱，是 ${shopping.decisions} 次心动合谋，一共剁掉 ${money(shopping.total)} 元。最大一刀《${biggest.title}》${money(biggest.amount)} 元，直接把未来必要开支挤出了 ${money(branch.crash?.shortfall ?? 0)} 元缺口。`
+  }
+  if (branch.ending === 'missed') {
+    if (!biggest) return '0 次心动，余额最好看，也最没内容。你不是省钱，是把心愿活活放空了。'
+    return `花了 ${money(shopping.total)} 元，却连 12 月 12 日的演出都放掉了。最大一刀《${biggest.title}》留下了，心愿却空了，这账真谈不上漂亮。`
+  }
+  if (branch.ending === 'moonlight') {
+    return biggest ? `热爱保住了，余粮没了。最大一刀《${biggest.title}》${money(biggest.amount)} 元；月底紧张不是剧情，是你亲手写下的。` : '一分钱没花，却把月光当成一种生活哲学，这也算另一种极端。'
+  }
+  if (branch.ending === 'grounded') {
+    return biggest ? `最大一刀《${biggest.title}》${money(biggest.amount)} 元。别把这叫做节俭，这叫会挑；喜欢的东西买得漂亮，代价也写得清楚。` : '你守住了底线，但什么也没买。安全是真安全，故事也是真淡。'
+  }
+  if (branch.ending === 'double') {
+    return biggest ? `最大一刀《${biggest.title}》${money(biggest.amount)} 元，但快乐和底线都没输。这不是抠出来的，是把冲动修出了形状。` : '没靠剁手也完成了双心愿。难得，难得，这次冲动真没赢。'
+  }
+  return biggest ? `最大一刀《${biggest.title}》${money(biggest.amount)} 元。别怪日期太狠，是你每次都觉得自己只差一点点。` : '账单没拦你，是现实替你按下了暂停。'
+}
+
+function ShoppingList({ branch }: { branch: Branch }) {
+  const shopping = getShoppingBreakdown(branch)
+  return <section className="shopping-list" aria-label="剁手清单">
+    <div className="section-label"><ShoppingBag size={17} />剁手清单 · 不客气版</div>
+    <div className="shopping-summary"><span>{shopping.decisions} 次心动</span><strong>{money(shopping.total)} 元</strong><small>{shopping.biggest ? `最大一笔：《${shopping.biggest.title}》${money(shopping.biggest.amount)} 元` : '没有一笔可选消费'}</small></div>
+    {shopping.items.length > 0 && <div className="shopping-items">{shopping.items.map((item) => <div key={item.eventId}><span>12 月 {item.lastDay} 日 · {item.title}</span><strong>{item.count > 1 ? `${item.count} 次 · ` : ''}{money(item.amount)} 元</strong></div>)}</div>}
+    <p className="sharp-critique">{shoppingCritique(branch, shopping)}</p>
+  </section>
 }
 
 function CashCrashSettlement({ branch, playSound }: { branch: Branch; playSound: (id: SfxId) => void }) {
@@ -440,6 +473,7 @@ function CashCrashSettlement({ branch, playSound }: { branch: Branch; playSound:
     <div className="crash-hero"><div><span>当前模拟余额</span><strong>{money(crash.balance)} 元</strong></div><div><span>未来 14 天必要开支</span><strong>{money(crash.required)} 元</strong></div><div className="crash-shortfall"><span>确定缺口</span><strong>−{money(crash.shortfall)} 元</strong></div></div>
     <div className="days-warning"><Clock3 size={21} /><span><strong>这个月还剩 {crash.remainingMonthDays} 天。</strong>不是月底才需要钱；下一笔必要开支已经在日历上等你。</span></div>
     <div className="crash-list"><span className="section-label"><CalendarDays size={17} />接下来仍要支付</span>{crash.items.map((item) => <div key={`${item.date}-${item.label}`}><span>{item.date} · {item.label}</span><strong>{money(item.amount)} 元</strong></div>)}</div>
+    <ShoppingList branch={branch} />
     <div className="crash-dialogue"><CharacterDialogue role="唠叨丈母娘" text={`好了好了，轮到我念叨了：刚才那 ${getPurchaseStreak(branch)} 连击，我看着你开心，也一笔笔记着呢。现在轮到我问你：快乐收好了，接下来的饭和生活，怎么办？`} /></div>
     <div className="settlement-actions">
       <button className="button primary large full" onClick={() => { playSound('ui'); gameStore.openRewind() }}><RotateCcw size={19} />回到一个消费决定前</button>

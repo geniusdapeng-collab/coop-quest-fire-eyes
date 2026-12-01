@@ -105,8 +105,8 @@ button svg { flex: 0 0 auto; }
 }
 .button:hover { transform: translateY(-1px); }
 .button:active { transform: translateY(0) scale(0.985); }
-.button.primary { color: var(--paper-50); background: var(--forest-800); box-shadow: 0 8px 22px rgba(31, 78, 69, 0.15); }
-.button.primary:hover { background: var(--forest-950); box-shadow: 0 10px 25px rgba(31, 78, 69, 0.2); }
+.button.primary { color: var(--paper-50); background: var(--forest-950); border: 2px solid var(--honey-500); box-shadow: 0 0 0 2px rgba(247, 250, 247, 0.78), 0 12px 30px rgba(16, 44, 40, 0.3); }
+.button.primary:hover { background: var(--forest-800); border-color: var(--honey-100); box-shadow: 0 0 0 2px rgba(247, 250, 247, 0.9), 0 14px 34px rgba(16, 44, 40, 0.36); }
 .button.secondary { color: var(--forest-950); background: var(--paper-100); border-color: var(--line); }
 .button.secondary:hover { background: var(--accent-soft); border-color: var(--forest-700); }
 .button.ghost { color: var(--forest-800); background: transparent; }
@@ -439,7 +439,7 @@ button svg { flex: 0 0 auto; }
 .option-card.single .selection-dot { border-color: var(--paper-100); background: transparent; }
 .option-card.single.selected .selection-dot { color: var(--forest-950); background: var(--honey-500); border-color: var(--honey-500); }
 .event-confirm { min-height: 58px; margin-top: 16px; font-size: 18px; }
-.hold-confirm { position: relative; overflow: hidden; touch-action: none; }
+.hold-confirm { position: relative; overflow: hidden; touch-action: none; border: 2px solid var(--honey-500); background: var(--forest-950); box-shadow: 0 0 0 2px rgba(247, 250, 247, 0.78), 0 12px 30px rgba(16, 44, 40, 0.34); }
 .hold-progress { position: absolute; inset: 0; z-index: 0; background: var(--honey-500); transform: scaleX(0); transform-origin: left center; }
 .hold-label { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; }
 .hold-confirm:disabled { opacity: 0.58; }
@@ -514,6 +514,18 @@ button svg { flex: 0 0 auto; }
 .hero-hotspot:active { cursor: grabbing; }
 .hero-hotspot:focus-visible { outline: 3px solid var(--honey-500); outline-offset: 4px; background: rgba(244, 185, 66, 0.08); }
 
+.shopping-list { display: grid; gap: 12px; margin: 20px 0 22px; padding: 16px; border: 1px solid var(--line); border-radius: 17px; background: var(--paper-50); }
+.shopping-list .section-label { margin: 0; }
+.shopping-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.shopping-summary > span { color: var(--coral-500); font-size: 13px; font-weight: 750; }
+.shopping-summary > strong { color: var(--coral-500); font-size: 30px; line-height: 1.1; }
+.shopping-summary > small { width: 100%; color: var(--text-secondary); font-size: 12px; }
+.shopping-items { display: grid; }
+.shopping-items > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+.shopping-items > div:last-child { border-bottom: 0; }
+.shopping-items strong { white-space: nowrap; }
+.sharp-critique { margin: 0; padding: 12px 13px; border: 1px solid var(--coral-500); border-radius: 12px; color: var(--coral-500); background: var(--coral-100); font-size: 13px; line-height: 1.65; font-weight: 700; }
+
 @media (max-width: 1050px) {
   .game-layout { grid-template-columns: minmax(370px, 0.95fr) minmax(0, 1.05fr); }
   .screen { padding-left: 28px; padding-right: 28px; }
@@ -579,6 +591,13 @@ button svg { flex: 0 0 auto; }
   .option-card.single { min-height: 102px; padding: 18px 18px 64px; }
   .option-card.single .option-copy strong { font-size: 22px; }
   .option-card.single .option-amount { color: var(--paper-50); background: var(--forest-950); }
+  .feedback-screen > .button.primary,
+  .settlement-actions > .button.primary,
+  .onboarding-screen > .button.primary,
+  .map-screen .next-event > .button.primary,
+  .product-detail-screen > .button.primary,
+  .battle-screen > .button.primary,
+  .event-screen > .event-confirm { box-shadow: 0 0 0 2px rgba(247, 250, 247, 0.82), 0 14px 34px rgba(16, 44, 40, 0.38); }
   .option-card.choice:not(.single) { min-height: 58px; padding: 10px 12px; }
   .event-details { margin: 5px 0; }
   .event-screen .key-hint { display: none; }

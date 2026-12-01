@@ -1,5 +1,5 @@
 import { A_UPGRADE_DAYS, ENDINGS, EVENTS, EVENT_MAP, FUTURE_BASIC_LIFE, MONTH } from './content'
-import type { Branch, BranchSummary, CashCrash, DecisionRecord, EndingCode, EventDef, OptionDef } from './types'
+import type { Branch, BranchSummary, CashCrash, DecisionRecord, EndingCode, EventDef, OptionDef, ShoppingBreakdown, ShoppingBreakdownItem } from './types'
 
 export function nowIso(): string {
   return new Date().toISOString()
@@ -141,6 +141,25 @@ export function getSummary(branch: Branch): BranchSummary {
 
 export function getOptionalRecords(branch: Branch): DecisionRecord[] {
   return branch.records.filter((record) => record.kind === 'optional')
+}
+
+export function getShoppingBreakdown(branch: Branch): ShoppingBreakdown {
+  const grouped = new Map<string, ShoppingBreakdownItem>()
+  for (const record of branch.records) {
+    if (record.kind !== 'optional' || record.amount >= 0) continue
+    const current = grouped.get(record.eventId) ?? { eventId: record.eventId, title: record.title, count: 0, amount: 0, lastDay: 0 }
+    current.count += 1
+    current.amount += Math.abs(record.amount)
+    current.lastDay = Math.max(current.lastDay, record.day)
+    grouped.set(record.eventId, current)
+  }
+  const items = [...grouped.values()].sort((a, b) => b.amount - a.amount || b.lastDay - a.lastDay)
+  return {
+    items,
+    total: items.reduce((sum, item) => sum + item.amount, 0),
+    decisions: items.reduce((sum, item) => sum + item.count, 0),
+    biggest: items[0] ?? null,
+  }
 }
 
 export function createRewindBranch(source: Branch, eventId: string, id: string, number: number): Branch | null {

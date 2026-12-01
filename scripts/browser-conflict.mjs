@@ -87,6 +87,12 @@ try {
         await page.waitForFunction(() => window.__coopAudioState?.().state === 'playing')
         assert.ok((await page.evaluate(() => window.__coopAudioState())).src.includes('bgm-happy.mp3'))
         await shot('conflict-concrete-food.png')
+        await chooseOption(0)
+        assert.ok((await state()).feedback.text.includes('一个人也热气腾腾的小篝火'))
+        assert.ok((await page.evaluate(() => window.__coopSpeech())).some((item) => item.text.includes('小篝火') && item.source === 'mp3')
+        )
+        await page.locator('.feedback-screen .button.primary').click()
+        continue
       }
       if (id === 'rent-05') {
         assert.equal(await page.locator('.option-card.single').count(), 1)
@@ -97,6 +103,8 @@ try {
         const actionBox = await page.locator('.event-confirm').boundingBox()
         assert.ok(actionBox && actionBox.y >= 0 && actionBox.y + actionBox.height <= await page.evaluate(() => window.innerHeight))
         assert.equal(await page.locator('.event-confirm').evaluate((node) => getComputedStyle(node).position), 'fixed')
+        assert.equal(await page.locator('.event-confirm').evaluate((node) => Number.parseFloat(getComputedStyle(node).borderTopWidth)), 2)
+        assert.notEqual(await page.locator('.event-confirm').evaluate((node) => getComputedStyle(node).boxShadow), 'none')
         await shot('conflict-00-big-rent-button.png')
       }
       if (id === 'concert-10') {
@@ -165,6 +173,7 @@ try {
         const happySpeech = (await page.evaluate(() => window.__coopSpeech())).at(-1)
         assert.equal(happySpeech.source, 'mp3')
         assert.ok(happySpeech.voice.includes('Xiaoxiao'))
+        assert.ok(happySpeech.text.includes('变成了 12 月 12 日和朋友一起记住的夜晚'))
         assert.ok(!happySpeech.text.includes('我可都记着呢'))
         await page.waitForTimeout(220)
         assert.equal((await page.evaluate(() => window.__coopStats())).celebrating, true)
@@ -193,6 +202,10 @@ try {
         assert.equal(crashed.branches.find((branch) => branch.id === crashed.activeBranchId).ending, 'crash')
         assert.equal(await page.evaluate(() => window.__coopMusicMood), 'crash')
         assert.ok((await page.evaluate(() => window.__coopAudioState())).src.includes('bgm-sad.mp3'))
+        const shoppingText = await page.locator('.shopping-list').textContent()
+        assert.ok(shoppingText.includes('12 次心动'))
+        assert.ok(shoppingText.includes('1,820 元'))
+        assert.ok(shoppingText.includes('最大一刀'))
         assert.equal(await page.locator('.character-avatar').count(), 1)
         assert.ok((await page.locator('.dialogue-bubble').textContent()).includes('唠叨丈母娘'))
         assert.ok((await page.locator('.dialogue-bubble').textContent()).includes('连击'))

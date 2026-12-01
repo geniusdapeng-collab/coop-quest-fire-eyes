@@ -1,3 +1,5 @@
+import feedbackCopy from './feedback-copy.json'
+
 export type SpeechRole = '节俭老丈人' | '唠叨丈母娘' | '热心闺蜜' | '发薪月旁白'
 export type SpeechMood = 'stern' | 'happy' | 'sharp' | 'soft' | 'neutral'
 
@@ -142,6 +144,15 @@ export class CharacterSpeech {
     }
     if (role === '唠叨丈母娘') {
       if (mood === 'sharp' || text.includes('轮到我念叨了')) return tts('mother-crash', 0.98, 'MP3 · zh-CN-XiaoyiNeural')
+      for (const [day, successText] of Object.entries(feedbackCopy.food)) {
+        if (text.includes(successText)) return tts(`mother-food-${day.padStart(2, '0')}`, 0.9, 'MP3 · zh-CN-XiaoxiaoNeural')
+      }
+      if (text.includes('手机支架')) return tts('mother-stand-v2', 0.88, 'MP3 · zh-CN-XiaoxiaoNeural')
+      if (text.includes('演出票')) return tts('mother-concert-v2', 0.9, 'MP3 · zh-CN-XiaoxiaoNeural')
+      if (text.includes('收纳箱')) return tts('mother-storage-v2', 0.88, 'MP3 · zh-CN-XiaoxiaoNeural')
+      if (text.includes('等待了一天')) return tts('mother-coat-follow-v2', 0.9, 'MP3 · zh-CN-XiaoxiaoNeural')
+      if (text.includes('外套')) return tts('mother-coat-v2', 0.9, 'MP3 · zh-CN-XiaoxiaoNeural')
+      if (text.includes('保温杯')) return tts('mother-cup-v2', 0.88, 'MP3 · zh-CN-XiaoxiaoNeural')
       if (text.includes('舒适角度')) return tts('mother-stand', 0.88, 'MP3 · zh-CN-XiaoxiaoNeural')
       if (text.includes('现场席位')) return tts('mother-concert', 0.9, 'MP3 · zh-CN-XiaoxiaoNeural')
       if (text.includes('收纳空间')) return tts('mother-storage', 0.88, 'MP3 · zh-CN-XiaoxiaoNeural')

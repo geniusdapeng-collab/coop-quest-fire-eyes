@@ -1,4 +1,8 @@
+import feedbackCopy from './feedback-copy.json'
 import type { EndingCode, EventDef, FoodVariant, SceneKind } from './types'
+
+export const FOOD_SUCCESS = feedbackCopy.food as Record<number, string>
+export const SCENE_SUCCESS = feedbackCopy.scenes as Record<'stand' | 'concert' | 'storage' | 'coat' | 'coat-follow' | 'cup', string>
 
 export const MONTH = {
   year: 2026,
@@ -68,7 +72,7 @@ export const EVENTS: EventDef[] = ([
       options: [
         {
           id: 'buy', label: `来一份${food.name}`, description: `${food.tags[0]}，${food.tags[1]}。`, amount: -20, actionLabel: `马上吃到${food.name}`, reward: food.name,
-          feedback: `恭喜你吃到${food.name}，这份快乐已经热乎乎到手。`,
+          feedback: FOOD_SUCCESS[food.day],
           role: '唠叨丈母娘',
         },
         {
@@ -98,7 +102,7 @@ export const EVENTS: EventDef[] = ([
     options: [
       {
         id: 'buy', label: '140 元，马上解放双手', description: '把摇晃和手持都留在昨天，现在升级桌面体验。', amount: -140, actionLabel: '马上解放双手', reward: '自在桌面时光',
-        feedback: '恭喜你把舒适角度带回了家，接下来的每次视频都更自在。',
+        feedback: SCENE_SUCCESS.stand,
         role: '节俭老丈人',
       },
       {
@@ -121,7 +125,7 @@ export const EVENTS: EventDef[] = ([
     options: [
       {
         id: 'buy', label: '480 元，锁定我的现场席位', description: '和朋友一起赴约，把这一晚收进自己的记忆。', amount: -480, actionLabel: '马上去看演唱会', reward: '12 月 12 日现场席位',
-        feedback: '恭喜你锁定了现场席位，12 月 12 日的热爱已经有了着落。',
+        feedback: SCENE_SUCCESS.concert,
         role: '唠叨丈母娘',
       },
       {
@@ -138,7 +142,7 @@ export const EVENTS: EventDef[] = ([
     options: [
       {
         id: 'buy', label: '凑单 140 元，带走整洁方案', description: '赶上满减，多一只备用，让整理更轻松。', amount: -140, actionLabel: '马上拥有整洁空间', reward: '整洁收纳空间',
-        feedback: '恭喜你把新的收纳空间带回家了，下一次整理会更轻松。',
+        feedback: SCENE_SUCCESS.storage,
         role: '唠叨丈母娘',
       },
       {
@@ -161,7 +165,7 @@ export const EVENTS: EventDef[] = ([
     options: [
       {
         id: 'buy', label: '立即拿下，把心动穿在身上', description: '让喜欢真正成为这个冬天的一部分，现在就把心动穿回家。', amount: -900, actionLabel: '马上穿上这份心动', reward: '冬季心动外套',
-        feedback: '恭喜你把心动外套穿回了家，这个冬天多了一份期待。',
+        feedback: SCENE_SUCCESS.coat,
         role: '节俭老丈人',
       },
       {
@@ -184,7 +188,7 @@ export const EVENTS: EventDef[] = ([
     options: [
       {
         id: 'buy', label: '最后机会，把心动带回家', description: '把一天的喜欢变成真正拥有，现在完成这次心愿。', amount: -900, actionLabel: '马上拥有心动外套', reward: '冬季心动外套',
-        feedback: '恭喜你抓住了仍然喜欢的东西，这件外套终于属于你了。',
+        feedback: SCENE_SUCCESS['coat-follow'],
         role: '节俭老丈人',
       },
       {
@@ -207,7 +211,7 @@ export const EVENTS: EventDef[] = ([
     options: [
       {
         id: 'buy', label: '让温暖每天跟着我', description: '现在带走新保温杯，下一口热饮出门也能享受。', amount: -140, actionLabel: '马上把温暖带在身边', reward: '冬日随身温暖',
-        feedback: '恭喜你把随身温暖安排上了，冬日出门多了一件值得期待的小事。',
+        feedback: SCENE_SUCCESS.cup,
         role: '唠叨丈母娘',
       },
       {

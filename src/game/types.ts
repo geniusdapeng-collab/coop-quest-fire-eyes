@@ -148,6 +148,21 @@ export interface GameSnapshot {
   notice: string | null
 }
 
+export interface ShoppingBreakdownItem {
+  eventId: string
+  title: string
+  count: number
+  amount: number
+  lastDay: number
+}
+
+export interface ShoppingBreakdown {
+  items: ShoppingBreakdownItem[]
+  total: number
+  decisions: number
+  biggest: ShoppingBreakdownItem | null
+}
+
 export interface BranchSummary {
   branchId: string
   label: string
