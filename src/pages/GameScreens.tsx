@@ -84,7 +84,13 @@ function CharacterDialogue({ role, text, queue = false }: { role: DialogueRole; 
   const mood = role === '节俭老丈人' ? 'stern' : role === '热心闺蜜' ? 'soft' : role === '唠叨丈母娘'
     ? (gameStore.getSnapshot().screen === 'settlement' ? 'sharp' : 'happy') : 'neutral'
   useEffect(() => {
-    characterSpeech.speak(text, role, mood, queue)
+    const crashDelay = role === '唠叨丈母娘' && mood === 'sharp' && text.includes('现在轮到我了') ? 900 : 0
+    if (!crashDelay) {
+      characterSpeech.speak(text, role, mood, queue)
+      return
+    }
+    const timer = window.setTimeout(() => characterSpeech.speak(text, role, mood, queue), crashDelay)
+    return () => window.clearTimeout(timer)
   }, [text, role, mood, queue])
   return <div className={`character-dialogue ${role === '节俭老丈人' ? 'father' : role === '热心闺蜜' ? 'friend' : 'mother'}`}>
     <div className="character-avatar"><CharacterAvatar role={role} /></div>
@@ -208,25 +214,33 @@ function HoldToConfirm({ label, onComplete, disabled = false, duration = 1000, c
   const [progress, setProgress] = useState(0)
   const frame = useRef(0)
   const startAt = useRef(0)
+  const completed = useRef(false)
   const stop = (): void => {
     cancelAnimationFrame(frame.current)
     frame.current = 0
   }
   const reset = (): void => {
+    if (completed.current) return
     stop()
     setProgress(0)
   }
   const start = (): void => {
-    if (disabled || frame.current) return
+    if (disabled || frame.current || completed.current) return
     startAt.current = performance.now()
     const tick = (now: number): void => {
       const next = Math.min(1, (now - startAt.current) / duration)
       setProgress(next)
       if (next >= 1) {
         stop()
+        completed.current = true
         navigator.vibrate?.(35)
-        onComplete()
-        setProgress(0)
+        setProgress(1)
+        window.setTimeout(() => {
+          completed.current = false
+          onComplete()
+          setProgress(0)
+        }, 180)
+        return
       } else {
         frame.current = requestAnimationFrame(tick)
       }
@@ -235,7 +249,7 @@ function HoldToConfirm({ label, onComplete, disabled = false, duration = 1000, c
   }
   useEffect(() => stop, [])
   return <button
-    className={`button primary large full hold-confirm ${className}`}
+    className={`button hold-confirm ${className}`}
     disabled={disabled}
     onPointerDown={start}
     onPointerUp={reset}
@@ -246,8 +260,11 @@ function HoldToConfirm({ label, onComplete, disabled = false, duration = 1000, c
     onKeyUp={(event) => { if (event.key === 'Enter' || event.key === ' ') reset() }}
     aria-label={`长按确认：${label}`}
   >
-    <span className="hold-progress" style={{ transform: `scaleX(${progress})` }} aria-hidden="true" />
-    <span className="hold-label">{disabled ? '先完成这一步' : `长按 · ${label}`}</span>
+    <span className="hold-caption">{disabled ? '先完成这一步' : `长按 · ${label}`}</span>
+    <span className="hold-orbit" aria-hidden="true">
+      <span className="hold-arc" style={{ background: `conic-gradient(var(--honey-500) ${progress * 100}%, var(--honey-100) 0%)` }} />
+      <span className="hold-center"><strong>{Math.round(progress * 100)}%</strong><span>{completed.current ? '完成' : '长按'}</span></span>
+    </span>
   </button>
 }
 
@@ -316,7 +333,7 @@ function FeedbackScreen({ playSound }: { playSound: (id: SfxId) => void }) {
     return <div className="screen feedback-screen purchase-success">
       <div className="celebration-burst" aria-hidden="true">{Array.from({ length: 12 }, (_, index) => <span key={index} />)}</div>
       <span className="success-medal"><Check size={34} /></span>
-      <span className="eyebrow">购买成功 · 恭喜你</span>
+      <span className="eyebrow">快乐到账 · 太会选了</span>
       <h1>{title}</h1>
       <CharacterDialogue role="唠叨丈母娘" text={motherText} />
       <div className="joy-streak"><Sparkles size={20} /><strong>{streak > 1 ? `快乐连击 × ${streak}` : '快乐图鉴 + 1'}</strong><span>{streak > 1 ? '心动连续兑现，小鸡也越来越兴奋' : '第一份快乐已经收藏'}</span></div>
@@ -484,7 +501,7 @@ function CashCrashSettlement({ branch, playSound }: { branch: Branch; playSound:
     <div className="days-warning"><Clock3 size={21} /><span><strong>这个月还剩 {crash.remainingMonthDays} 天。</strong>不是月底才需要钱；下一笔必要开支已经在日历上等你。</span></div>
     <div className="crash-list"><span className="section-label"><CalendarDays size={17} />接下来仍要支付</span>{crash.items.map((item) => <div key={`${item.date}-${item.label}`}><span>{item.date} · {item.label}</span><strong>{money(item.amount)} 元</strong></div>)}</div>
     <ShoppingList branch={branch} />
-    <div className="crash-dialogue"><CharacterDialogue role="唠叨丈母娘" text={`好了好了，轮到我念叨了：刚才那 ${getPurchaseStreak(branch)} 连击，我看着你开心，也一笔笔记着呢。现在轮到我问你：快乐收好了，接下来的饭和生活，怎么办？`} /></div>
+    <div className="crash-dialogue"><CharacterDialogue role="唠叨丈母娘" text={`现在轮到我了。刚才那 ${getPurchaseStreak(branch)} 连击，我可是一次没落地记着呢。别拿“就想奖励自己”当万能挡箭牌，快乐收好了，接下来的饭和生活，你自己说怎么办？`} /></div>
     <div className="settlement-actions">
       <button className="button primary large full" onClick={() => { playSound('ui'); gameStore.openRewind() }}><RotateCcw size={19} />回到一个消费决定前</button>
       <div className="button-grid"><button className="button secondary" onClick={() => gameStore.openReplay()}><History size={18} />查看消费轨迹</button><button className="button secondary" onClick={() => { playSound('move'); gameStore.restartMonth() }}><Play size={18} />从月初重开</button></div>

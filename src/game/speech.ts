@@ -74,6 +74,12 @@ export class CharacterSpeech {
 
   getHistory = (): SpeechRecord[] => [...this.history]
 
+  getPlaybackState = (): { src: string; state: string; currentTime: number } => ({
+    src: this.activeVoice?.src ?? '',
+    state: this.activeVoice && !this.activeVoice.paused ? 'playing' : 'stopped',
+    currentTime: this.activeVoice?.currentTime ?? 0,
+  })
+
   private queueAsset(asset: VoiceAsset, queue: boolean): void {
     if (!queue) this.cancel()
     if (queue && this.activeVoice && !this.activeVoice.paused && !this.activeVoice.ended) {
@@ -143,9 +149,21 @@ export class CharacterSpeech {
       return tts('friend-upgrade', 0.74, 'MP3 · zh-CN-XiaoyiNeural')
     }
     if (role === '唠叨丈母娘') {
+      if (text.includes('现在轮到我了')) return tts('mother-crash-v2', 1, 'MP3 · zh-CN-XiaoyiNeural')
       if (mood === 'sharp' || text.includes('轮到我念叨了')) return tts('mother-crash', 0.98, 'MP3 · zh-CN-XiaoyiNeural')
       for (const [day, successText] of Object.entries(feedbackCopy.food)) {
         if (text.includes(successText)) return tts(`mother-food-${day.padStart(2, '0')}`, 0.9, 'MP3 · zh-CN-XiaoxiaoNeural')
+      }
+      const sceneAssets: Array<[string, string, number]> = [
+        [feedbackCopy.scenes.stand, 'mother-stand-v2', 0.88],
+        [feedbackCopy.scenes.concert, 'mother-concert-v2', 0.9],
+        [feedbackCopy.scenes.storage, 'mother-storage-v2', 0.88],
+        [feedbackCopy.scenes.coat, 'mother-coat-v2', 0.9],
+        [feedbackCopy.scenes['coat-follow'], 'mother-coat-follow-v2', 0.9],
+        [feedbackCopy.scenes.cup, 'mother-cup-v2', 0.88],
+      ]
+      for (const [successText, name, volume] of sceneAssets) {
+        if (text.includes(successText)) return tts(name, volume, 'MP3 · zh-CN-XiaoxiaoNeural')
       }
       if (text.includes('手机支架')) return tts('mother-stand-v2', 0.88, 'MP3 · zh-CN-XiaoxiaoNeural')
       if (text.includes('演出票')) return tts('mother-concert-v2', 0.9, 'MP3 · zh-CN-XiaoxiaoNeural')

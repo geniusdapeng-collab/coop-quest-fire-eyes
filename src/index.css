@@ -443,7 +443,14 @@ button svg { flex: 0 0 auto; }
 .option-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 .event-confirm { min-height: 58px; margin-top: 16px; font-size: 18px; }
-.hold-confirm { position: relative; overflow: hidden; touch-action: none; border: 2px solid var(--honey-500); background: var(--forest-950); box-shadow: 0 0 0 2px rgba(247, 250, 247, 0.78), 0 12px 30px rgba(16, 44, 40, 0.34); }
+.hold-confirm { position: relative; display: grid; justify-items: center; gap: 8px; padding: 0; border: 0; color: var(--paper-50); background: transparent; box-shadow: none; touch-action: none; }
+.hold-caption { max-width: 300px; padding: 6px 12px; border: 2px solid var(--honey-500); border-radius: 999px; color: var(--paper-50); background: var(--forest-950); box-shadow: 0 6px 18px rgba(16, 44, 40, 0.22); font-size: 13px; font-weight: 750; line-height: 1.45; text-align: center; }
+.hold-orbit { position: relative; display: block; width: 116px; height: 116px; }
+.hold-arc { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 3px rgba(244, 185, 66, 0.24), 0 12px 30px rgba(16, 44, 40, 0.28); }
+.hold-center { position: absolute; inset: 11px; display: grid; place-content: center; justify-items: center; border: 2px solid var(--honey-500); border-radius: 50%; color: var(--paper-50); background: var(--forest-950); text-align: center; }
+.hold-center strong { font-size: 23px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.hold-center span { color: var(--honey-100); font-size: 11px; }
+.hold-confirm:disabled { opacity: 0.58; }
 .hold-progress { position: absolute; inset: 0; z-index: 0; background: var(--honey-500); transform: scaleX(0); transform-origin: left center; }
 .hold-label { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; }
 .hold-confirm:disabled { opacity: 0.58; }

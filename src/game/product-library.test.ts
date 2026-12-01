@@ -59,6 +59,14 @@ describe('生活游戏库', () => {
     }
   })
 
+  it('下单反馈去掉生硬套话，并使用不同的热烈赞美', () => {
+    const items = [...MICRO_LIBRARY, ...HIGH_TIER_LIBRARY]
+    expect(items.every((item) => !item.successText.includes('恭喜'))).toBe(true)
+    expect(items.every((item) => item.successText.includes('你把'))).toBe(true)
+    expect(new Set(items.map((item) => item.successText.split('！')[0])).size).toBe(8)
+    expect(new Set(items.map((item) => item.successText)).size).toBe(items.length)
+  })
+
   it('高客单替代保持价格档', () => {
     expect(getHighTierVariant(2, 'daily').price).toBe(140)
     expect(getHighTierVariant(2, 'wish').price).toBe(480)

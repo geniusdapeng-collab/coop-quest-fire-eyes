@@ -51,17 +51,25 @@ export const SCENE_CUES: Record<SceneKind, string> = {
   summary: 'home',
 }
 
-export const FOOD_SOUND_BY_KEY: Record<string, string> = {
-  upgrade: 'sizzle',
-  noodles: 'boil',
-  curry: 'simmer',
-  burger: 'fry',
-  bbq: 'grill',
-  hotpot: 'simmer',
-  taro: 'pour',
+export const FOOD_SOUND_BY_DAY: Record<number, string> = {
+  2: 'steam',
+  4: 'boil',
+  7: 'fry',
+  9: 'simmer',
+  11: 'steam',
+  14: 'simmer',
+  16: 'boil',
+  18: 'stir',
+  21: 'fry',
+  23: 'steam',
+  25: 'simmer',
+  28: 'grill',
+  29: 'pour',
+  30: 'steam',
+  31: 'steam',
 }
 
-export const FOOD_VARIANTS = RAW_FOOD_VARIANTS.map((item) => ({ ...item, theme: 'eat' as const, priceTier: 'micro' as const, price: 20, sound: FOOD_SOUND_BY_KEY[item.key] ?? 'sizzle' }))
+export const FOOD_VARIANTS = RAW_FOOD_VARIANTS.map((item) => ({ ...item, theme: 'eat' as const, priceTier: 'micro' as const, price: 20, sound: FOOD_SOUND_BY_DAY[item.day] ?? 'sizzle' }))
 
 function foodFor(day: number): FoodVariant {
   const food = FOOD_VARIANTS.find((item) => item.day === day)
@@ -320,7 +328,7 @@ export const FUTURE_BASIC_LIFE = [
 
 export const ENDINGS: Record<EndingCode, { label: string; eyebrow: string; description: string }> = {
   crash: {
-    label: '现金断崖', eyebrow: '恭喜之后，账单追上来了',
+    label: '现金断崖', eyebrow: '快乐之后，账单追上来了',
     description: '可自由花的钱已经没有了。接下来的必要开支仍在发生；这不是惩罚，而是这条消费时间线终于露出了代价。',
   },
   deficit: {

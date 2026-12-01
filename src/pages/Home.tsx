@@ -36,7 +36,8 @@ export default function Home() {
     if (canvas) {
       try {
         setSceneApi(startGame(canvas))
-      } catch {
+      } catch (error) {
+        console.error('3D scene initialization failed', error)
         setSceneError(true)
         window.__GAME_READY__ = true
       }
@@ -137,6 +138,13 @@ export default function Home() {
   }
   const media = visualEvent?.kind === 'optional' ? productMediaFor(visualEvent) : undefined
   useEffect(() => {
+    if (snapshot.screen === 'settlement' && active?.ending === 'crash' && visualEvent) {
+      characterSpeech.cancel()
+      audioRef.current?.playCue('roar')
+      window.__coopCueState = 'roar'
+      window.__coopCuePlayback = () => audioRef.current?.getCueState() ?? { cue: 'roar', state: 'stopped' }
+      return
+    }
     if (!media || !visualEvent || !['event', 'product-detail'].includes(snapshot.screen)) return
     const cue = getSoundCue(visualEvent)
     audioRef.current?.playCue(cue)

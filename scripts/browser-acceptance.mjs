@@ -29,7 +29,7 @@ await new Promise((resolveListen) => server.listen(0, resolveListen))
 const origin = `http://127.0.0.1:${server.address().port}`
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
-  args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader'],
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 })
 const errors = []
 const missing = []
@@ -69,17 +69,21 @@ async function chooseOption(page, index) {
   const option = page.locator('.option-card').nth(index)
   await option.click()
   assert.equal(await option.getAttribute('aria-checked'), 'true')
-  if (await page.locator('.event-screen > .hold-confirm').count()) await holdConfirm(page, '.event-screen > .hold-confirm', 900)
+  if (await page.locator('.event-screen > .hold-confirm').count()) await holdConfirm(page, '.event-screen > .hold-confirm', 1200)
   else await page.locator('.event-confirm').click()
+  await page.waitForFunction(() => window.__coopDebug().screen !== 'event')
   if ((await state(page)).screen === 'battle') {
     await page.locator('[data-reason="确实有用"]').click()
     await page.waitForFunction(() => !document.querySelector('.battle-confirm')?.disabled)
     await holdConfirm(page, '.battle-confirm', 1300)
+    await page.waitForFunction(() => window.__coopDebug().screen === 'feedback')
   }
 }
 
 async function shot(page, name, fullPage = false) {
   if (process.env.FAST === '1' && name !== 'accept-06-double.png') return
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForTimeout(700)
   await page.screenshot({ path: join(SHOTS, name), fullPage })
 }
 

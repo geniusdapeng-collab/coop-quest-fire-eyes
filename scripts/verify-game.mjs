@@ -76,7 +76,7 @@ let browser;
 for (const exe of [null, ...CANDIDATES]) {
   try {
     browser = await chromium.launch(exe
-      ? { executablePath: exe, args: ["--no-sandbox", "--disable-gpu-sandbox", "--use-gl=swiftshader"] }
+      ? { executablePath: exe, args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }
       : {});
     break;
   } catch { /* try the next one */ }
