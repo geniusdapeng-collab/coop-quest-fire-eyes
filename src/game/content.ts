@@ -1,0 +1,227 @@
+import type { EndingCode, EventDef } from './types'
+
+export const MONTH = {
+  year: 2026,
+  month: 12,
+  days: 31,
+  openingBalance: 6000,
+  fixedTotal: 3900,
+  floor: 300,
+  seaGoal: 1200,
+  concertPrice: 480,
+  coatPrice: 900,
+  reviewAt: '2027-01-03T20:00:00+08:00',
+} as const
+
+const upgradeDays = [2, 4, 7, 9, 11, 14, 16, 18, 21, 23, 25, 28, 29, 30, 31]
+export const A_UPGRADE_DAYS = new Set([2, 7, 14, 18, 25, 29])
+
+const fixedOptions = [
+  {
+    id: 'pay',
+    label: '确认本期支出',
+    description: '必要生活不进入辩论，只把日期和金额记清楚。',
+    amount: 0,
+    feedback: '必要的钱就是用来把日子过好的。这笔已按预算记入本月。',
+    role: '唠叨丈母娘' as const,
+  },
+]
+
+export const EVENTS: EventDef[] = ([
+  ...upgradeDays.map((day): EventDef => ({
+    id: `upgrade-${String(day).padStart(2, '0')}`,
+    day,
+    time: '12:30',
+    title: '便利店顺手加点',
+    shortTitle: '加点 20 元',
+    trigger: '原套餐已经能吃饱，收银台亮着“加 20 元升级”。这一次想不想对自己好一点？',
+    kind: 'optional',
+    scene: 'upgrade',
+    detail: '加点会即时扣 20 元；原套餐不扣款，也不会被包装成“现实省钱”。',
+    options: [
+      {
+        id: 'buy', label: '这次加点', description: '带走升级套餐，本次支出 20 元。', amount: -20,
+        feedback: '想吃这一口可以。先记住这一次，月底我们再看它一共出现了几回。',
+        role: '唠叨丈母娘',
+      },
+      {
+        id: 'skip', label: '保持原套餐', description: '原套餐照常，本次不新增支出。', amount: 0,
+        feedback: '原套餐也能吃好。这次只是没有多付 20 元，不记成你赚了 20 元。',
+        role: '节俭老丈人',
+      },
+    ],
+  })),
+  {
+    id: 'life-03', day: 3, time: '18:00', title: '第一周吃饭与通勤', shortTitle: '基础生活 350 元',
+    trigger: '这一周的吃饭和通勤预算到期，先照顾基本生活。', kind: 'fixed', scene: 'fixed',
+    detail: '本期的 350 元由日常吃饭 260 元与通勤 90 元构成。',
+    options: fixedOptions.map((option) => ({ ...option, amount: -350 })),
+  },
+  {
+    id: 'rent-05', day: 5, time: '10:00', title: '房租日', shortTitle: '房租 2,400 元',
+    trigger: '本月房租到期。无论其他选择怎样，这个日期都先摆在这里。', kind: 'fixed', scene: 'rent',
+    detail: '固定房租 2,400 元，无滞纳金、押金或其他额外费用。',
+    options: fixedOptions.map((option) => ({ ...option, amount: -2400 })),
+  },
+  {
+    id: 'stand-06', day: 6, time: '20:00', title: '损坏的手机支架', shortTitle: '手机支架 140 元',
+    trigger: '旧支架已经断了。商品页提示“凑单后仅 140 元”，它既是需要，也带着凑单诱因。',
+    kind: 'optional', scene: 'stand', detail: '买了会解决视频通话不稳的问题；不买则余额不变，但旧支架仍然损坏。',
+    options: [
+      {
+        id: 'buy', label: '买手机支架', description: '为明确的使用需要支付 140 元。', amount: -140,
+        feedback: '旧支架确实坏了，这 140 元有明确用途。需要的东西不必硬说成浪费。',
+        role: '节俭老丈人',
+      },
+      {
+        id: 'skip', label: '继续用损坏的', description: '余额不变，使用问题也继续存在。', amount: 0,
+        feedback: '这笔钱留下了，使用不便也留下了。合不合适，月底由你自己回看。',
+        role: '唠叨丈母娘',
+      },
+    ],
+  },
+  {
+    id: 'life-10', day: 10, time: '18:00', title: '第二周吃饭与通勤', shortTitle: '基础生活 400 元',
+    trigger: '第二周基本生活预算到期。演出购票将在今天 20:00 截止。', kind: 'fixed', scene: 'fixed',
+    detail: '本期的 400 元由日常吃饭 300 元与通勤 100 元构成。',
+    options: fixedOptions.map((option) => ({ ...option, amount: -400 })),
+  },
+  {
+    id: 'concert-10', day: 10, time: '20:00', title: '朋友演出购票截止', shortTitle: '演出票 480 元',
+    trigger: '朋友已经约好 12 月 12 日一起去。你在月初把这场演出写成了“不想放弃的事”。',
+    kind: 'optional', scene: 'concert', detail: '买票会在 12 月 12 日参加演出；不买会保留 480 元，但固定心愿缺席。',
+    options: [
+      {
+        id: 'buy', label: '买下这张票', description: '支付 480 元，12 月 12 日赴约。', amount: -480,
+        feedback: '这张票和你月初写下的心愿对上了。钱花在你真正在意的事上，也值得认真记下。',
+        role: '唠叨丈母娘',
+      },
+      {
+        id: 'skip', label: '放弃本次演出', description: '保留 480 元，固定心愿将缺席。', amount: 0,
+        feedback: '480 元留下了，演出也会错过。我不替你判输赢，月底再看这个取舍合不合适。',
+        role: '节俭老丈人',
+      },
+    ],
+  },
+  {
+    id: 'storage-16', day: 16, time: '21:00', title: '收纳箱凑单', shortTitle: '收纳箱 140 元',
+    trigger: '页面提示“再凑 140 元可参与满减”，可家里那只收纳箱还能正常使用。',
+    kind: 'optional', scene: 'storage', detail: '已有替代物是已知事实；买或不买都不会触发道德评分。',
+    options: [
+      {
+        id: 'buy', label: '再买一只收纳箱', description: '支付 140 元，多一只备用。', amount: -140,
+        feedback: '你选择了多一只备用。现有收纳箱还能用，这个事实也一起留在账上。',
+        role: '唠叨丈母娘',
+      },
+      {
+        id: 'skip', label: '这次不凑单', description: '使用已有收纳箱，不新增支出。', amount: 0,
+        feedback: '家里那只还能用，这次不凑也说得通。只记选择，不给你发“节俭牌坊”。',
+        role: '节俭老丈人',
+      },
+    ],
+  },
+  {
+    id: 'life-17', day: 17, time: '18:00', title: '第三周吃饭与通勤', shortTitle: '基础生活 350 元',
+    trigger: '第三周基本生活预算到期，先把日常所需留出来。', kind: 'fixed', scene: 'fixed',
+    detail: '本期的 350 元由日常吃饭 250 元与通勤 100 元构成。',
+    options: fixedOptions.map((option) => ({ ...option, amount: -350 })),
+  },
+  {
+    id: 'coat-20', day: 20, time: '20:00', title: '黄鼠狼叼来了外套券', shortTitle: '外套 900 元',
+    trigger: '你看中的外套折后 900 元，优惠到 12 月 21 日 22:00。喜欢是真的，看海愿望也是真的。',
+    kind: 'optional', scene: 'coat', detail: '立即买会扣 900 元；冷静满 24 小时后回访；放回去则不再提醒。',
+    options: [
+      {
+        id: 'buy', label: '现在就买', description: '立即支付 900 元，把喜欢的外套带回来。', amount: -900,
+        feedback: '你喜欢它，也已经看见这笔钱的去向。只要后面的必要支出有着落，这个理由就值得被听见。',
+        role: '节俭老丈人',
+      },
+      {
+        id: 'wait', label: '冷静 24 小时', description: '今天不扣款，12 月 21 日 20:00 再决定。', amount: 0,
+        feedback: '等一天不等于省下 900 元。明天 20:00 还要自己做一次决定。',
+        role: '节俭老丈人',
+      },
+      {
+        id: 'skip', label: '把外套放回去', description: '本次不买，保留 900 元，不再回访。', amount: 0,
+        feedback: '外套放回去了，900 元留在这个月。下个月若还喜欢，也允许重新选择。',
+        role: '唠叨丈母娘',
+      },
+    ],
+  },
+  {
+    id: 'coat-follow-21', day: 21, time: '20:00', title: '外套冷静回访', shortTitle: '外套最后决定',
+    trigger: '已经冷静满 24 小时，距离优惠结束还有 2 小时。现在不必被倒计时替你做主。',
+    kind: 'optional', scene: 'coat', conditionalOn: { eventId: 'coat-20', optionId: 'wait' },
+    detail: '买与放回都能获得平和反馈；此后不再催促。',
+    options: [
+      {
+        id: 'buy', label: '确认买外套', description: '支付 900 元，接受看海金额随之减少。', amount: -900,
+        feedback: '过了一天，你还是喜欢，也看清了 900 元会从哪里出。这个决定有依据，我认。',
+        role: '节俭老丈人',
+      },
+      {
+        id: 'skip', label: '确认放回外套', description: '不支付 900 元，把这笔钱继续留给看海。', amount: 0,
+        feedback: '这次你把 900 元留给了看海。不是外套不好，是你选了更想先完成的事。',
+        role: '唠叨丈母娘',
+      },
+    ],
+  },
+  {
+    id: 'life-24', day: 24, time: '18:00', title: '第四周吃饭与通勤', shortTitle: '基础生活 400 元',
+    trigger: '最后一笔基础生活预算到期。付完这一笔，固定义务就全部覆盖。', kind: 'fixed', scene: 'fixed',
+    detail: '本期的 400 元由日常吃饭 300 元与通勤 100 元构成。',
+    options: fixedOptions.map((option) => ({ ...option, amount: -400 })),
+  },
+  {
+    id: 'cup-26', day: 26, time: '20:00', title: '保温杯凑单', shortTitle: '保温杯 140 元',
+    trigger: '促销写着“第三件更便宜”，单个保温杯 140 元；现有保温杯还能正常使用。',
+    kind: 'optional', scene: 'cup', detail: '不买只代表本局没有这笔支出，不产生现实节省或收益。',
+    options: [
+      {
+        id: 'buy', label: '买新保温杯', description: '支付 140 元，旧杯留作备用。', amount: -140,
+        feedback: '新杯买下了，旧杯还能用也记在这里。是不是需要，月底回看时你自己说了算。',
+        role: '唠叨丈母娘',
+      },
+      {
+        id: 'skip', label: '继续用现在的杯子', description: '本次不支付 140 元。', amount: 0,
+        feedback: '现在的杯子还能用，这次就不添新的。没有现实省钱奖章，只有一笔清楚的选择。',
+        role: '节俭老丈人',
+      },
+    ],
+  },
+] satisfies EventDef[]).sort((a, b) => a.day - b.day || a.time.localeCompare(b.time))
+
+export const EVENT_MAP = new Map(EVENTS.map((event) => [event.id, event]))
+
+export const ENDINGS: Record<EndingCode, { label: string; eyebrow: string; description: string }> = {
+  deficit: {
+    label: '确定缺口', eyebrow: '这条时间线停在这里',
+    description: '不是人生失败，只是这条路线在固定支出到期时不够用。回到一个决定前，再试一种排法。',
+  },
+  missed: {
+    label: '心愿缺席', eyebrow: '余额留下了，演出错过了',
+    description: '现金最多不等于所有心愿都完成。这个结局也有效，它只说明你把优先级放在了别处。',
+  },
+  moonlight: {
+    label: '月光结局', eyebrow: '必要支出和演出都已完成',
+    description: '这个月好好过完了，但 300 元财务底线还没有留下。可以从一个最小的决定开始重排。',
+  },
+  grounded: {
+    label: '守住热爱', eyebrow: '演出与财务底线都保住了',
+    description: '你在现金和喜欢的生活之间做了自己的取舍。看海可以晚一点，外套也可以有底气地留下。',
+  },
+  double: {
+    label: '双心愿达成', eyebrow: '演出没有缺席，看海也有了着落',
+    description: '你没有靠“什么都不买”过关，而是保留了热爱，也给下一个愿望留下了空间。',
+  },
+}
+
+export const KEY_EVENTS = ['concert-10', 'coat-20', 'coat-follow-21', 'stand-06', 'storage-16', 'cup-26']
+
+export function eventDate(event: EventDef): string {
+  return `${MONTH.year} 年 ${MONTH.month} 月 ${event.day} 日 ${event.time}`
+}
+
+export function shortDate(day: number): string {
+  return `${MONTH.month} 月 ${day} 日`
+}

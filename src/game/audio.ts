@@ -28,6 +28,9 @@ export class AudioSystem {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private musicOsc: OscillatorNode | null = null;
+  private harmonyOsc: OscillatorNode | null = null;
+  private musicGain: GainNode | null = null;
+  private mood: 'calm' | 'tension' | 'celebrate' = 'calm';
   private disposed = false;
   muted = false;
 
@@ -111,23 +114,46 @@ export class AudioSystem {
     osc.stop(t + dur);
   }
 
-  /** Minimal adaptive background pulse (replace with a full score). */
+  /** Quiet two-layer score; the second layer changes with event tension and endings. */
   startMusic(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.muted) return;
     const ctx = this.ensureCtx();
     if (this.musicOsc) return;
     const osc = ctx.createOscillator();
+    const harmony = ctx.createOscillator();
     const gain = ctx.createGain();
+    const harmonyGain = ctx.createGain();
     osc.type = "sine";
-    osc.frequency.value = 55; // A1 sustained bass
-    gain.gain.value = 0.06;
+    harmony.type = "triangle";
+    gain.gain.value = 0.025;
+    harmonyGain.gain.value = 0.009;
     osc.connect(gain).connect(this.master!);
+    harmony.connect(harmonyGain).connect(this.master!);
     osc.start();
+    harmony.start();
     this.musicOsc = osc;
+    this.harmonyOsc = harmony;
+    this.musicGain = gain;
+    this.setMood(this.mood);
+  }
+
+  setMood(mood: 'calm' | 'tension' | 'celebrate'): void {
+    this.mood = mood;
+    const ctx = this.ctx;
+    if (!ctx || !this.musicOsc || !this.harmonyOsc || !this.musicGain) return;
+    const [base, harmony, level] = mood === 'tension'
+      ? [103.83, 155.56, 0.018]
+      : mood === 'celebrate' ? [130.81, 196, 0.032] : [110, 164.81, 0.025];
+    this.musicOsc.frequency.setTargetAtTime(base, ctx.currentTime, 0.35);
+    this.harmonyOsc.frequency.setTargetAtTime(harmony, ctx.currentTime, 0.35);
+    this.musicGain.gain.setTargetAtTime(level, ctx.currentTime, 0.35);
   }
 
   stopMusic(): void {
     this.musicOsc?.stop();
+    this.harmonyOsc?.stop();
     this.musicOsc = null;
+    this.harmonyOsc = null;
+    this.musicGain = null;
   }
 }

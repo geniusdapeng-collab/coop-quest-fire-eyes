@@ -1,42 +1,137 @@
-/**
- * types.ts — shared types.
- */
+export type Screen =
+  | 'title'
+  | 'onboarding'
+  | 'map'
+  | 'event'
+  | 'feedback'
+  | 'settlement'
+  | 'replay'
+  | 'rewind'
+  | 'compare'
+  | 'decision'
+  | 'paused'
 
-export interface Vec3 {
-  x: number;
-  y: number;
-  z: number;
+export type EventKind = 'fixed' | 'optional'
+export type SceneKind =
+  | 'home'
+  | 'upgrade'
+  | 'rent'
+  | 'stand'
+  | 'concert'
+  | 'storage'
+  | 'coat'
+  | 'cup'
+  | 'fixed'
+  | 'summary'
+
+export type EndingCode = 'deficit' | 'missed' | 'moonlight' | 'grounded' | 'double'
+export type CardStatus = 'pending' | 'done' | 'skipped' | 'rescheduled'
+
+export interface OptionDef {
+  id: string
+  label: string
+  description: string
+  amount: number
+  feedback: string
+  role: '节俭老丈人' | '唠叨丈母娘' | '发薪月旁白'
 }
 
-/** Camera pose (right-handed): yaw around the Y axis (turning right increases in the negative direction), pitch around the X axis (looking up is positive). */
-export interface CameraRig {
-  yaw: number;
-  pitch: number;
-  pos: Vec3;
+export interface EventDef {
+  id: string
+  day: number
+  time: string
+  title: string
+  shortTitle: string
+  trigger: string
+  kind: EventKind
+  scene: SceneKind
+  options: OptionDef[]
+  detail?: string
+  conditionalOn?: { eventId: string; optionId: string }
 }
 
-/** Common interface for pooled objects: avoids allocation in the hot loop. */
-export interface Poolable {
-  alive: boolean;
-  reset(): void;
+export interface DecisionRecord {
+  eventId: string
+  optionId: string
+  day: number
+  time: string
+  title: string
+  optionLabel: string
+  kind: EventKind | 'income'
+  amount: number
+  before: number
+  after: number
 }
 
-export class Pool<T extends Poolable> {
-  private items: T[] = [];
-  constructor(private factory: () => T, size: number) {
-    for (let i = 0; i < size; i++) this.items.push(factory());
-  }
-  obtain(): T | null {
-    for (const it of this.items) {
-      if (!it.alive) {
-        it.alive = true;
-        it.reset();
-        return it;
-      }
-    }
-    return null; // pool exhausted: rather spawn nothing than allocate in the hot loop
-  }
-  each(fn: (it: T) => void): void {
-    for (const it of this.items) if (it.alive) fn(it);
-  }
+export interface Branch {
+  id: string
+  number: number
+  parentId: string | null
+  rewindEventId: string | null
+  decisions: Record<string, string>
+  inherited: Record<string, string>
+  records: DecisionRecord[]
+  status: 'playing' | 'settled'
+  ending: EndingCode | null
+  settledDay: number | null
+  deficitAmount: number
+  deficitEventTitle: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface FeedbackState {
+  branchId: string
+  eventId: string
+  optionId: string
+  before: number
+  after: number
+  amount: number
+  role: OptionDef['role']
+  text: string
+}
+
+export interface DecisionCard {
+  id: string
+  branchId: string
+  eventId: string
+  title: string
+  amount: number
+  decisionDate: string
+  reason: string
+  reviewAt: string
+  status: CardStatus
+  createdAt: string
+  updatedAt: string
+}
+
+export interface GameSnapshot {
+  version: 1
+  screen: Screen
+  resumeScreen: Screen
+  decisionReturn: 'title' | 'settlement'
+  activeBranchId: string | null
+  branches: Branch[]
+  cards: DecisionCard[]
+  feedback: FeedbackState | null
+  cardDraftEventId: string | null
+  notice: string | null
+}
+
+export interface BranchSummary {
+  branchId: string
+  label: string
+  status: Branch['status']
+  ending: EndingCode | null
+  endingLabel: string
+  balance: number
+  endDay: number
+  attended: boolean
+  coat: boolean
+  upgrades: number
+  upgradeSpend: number
+  items: number
+  seaReady: boolean
+  floorReady: boolean
+  deficitAmount: number
 }

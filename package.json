@@ -8,7 +8,9 @@
     "build": "tsc -b && vite build",
     "check": "tsc -b",
     "preview": "vite preview",
-    "verify": "node scripts/verify-game.mjs"
+    "test": "vitest run",
+    "verify": "node scripts/verify-game.mjs",
+    "verify:acceptance": "node scripts/browser-acceptance.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.17.3",

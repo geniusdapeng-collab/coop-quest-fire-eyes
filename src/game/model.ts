@@ -1,0 +1,153 @@
+import { A_UPGRADE_DAYS, ENDINGS, EVENTS, EVENT_MAP, MONTH } from './content'
+import type { Branch, BranchSummary, DecisionRecord, EndingCode, EventDef, OptionDef } from './types'
+
+export function nowIso(): string {
+  return new Date().toISOString()
+}
+
+export function initialRecord(): DecisionRecord {
+  return {
+    eventId: 'salary-01', optionId: 'receive', day: 1, time: '09:00',
+    title: '工资到账', optionLabel: '收下本月工资', kind: 'income',
+    amount: MONTH.openingBalance, before: 0, after: MONTH.openingBalance,
+  }
+}
+
+export function createBranch(id: string, number: number, parentId: string | null = null): Branch {
+  const timestamp = nowIso()
+  return {
+    id, number, parentId, rewindEventId: null,
+    decisions: { 'salary-01': 'receive' }, inherited: {}, records: [initialRecord()],
+    status: 'playing', ending: null, settledDay: null, deficitAmount: 0,
+    deficitEventTitle: null, createdAt: timestamp, updatedAt: timestamp,
+  }
+}
+
+export function getBalance(branch: Branch): number {
+  return branch.records[branch.records.length - 1]?.after ?? 0
+}
+
+export function isEventAvailable(branch: Branch, event: EventDef): boolean {
+  if (!event.conditionalOn) return true
+  return branch.decisions[event.conditionalOn.eventId] === event.conditionalOn.optionId
+}
+
+export function getNextEvent(branch: Branch): EventDef | null {
+  if (branch.status === 'settled') return null
+  for (const event of EVENTS) {
+    if (branch.decisions[event.id] === undefined && isEventAvailable(branch, event)) return event
+  }
+  return null
+}
+
+export function getCurrentDay(branch: Branch): number {
+  return getNextEvent(branch)?.day ?? branch.settledDay ?? MONTH.days
+}
+
+export function getRemainingFixed(branch: Branch): number {
+  let total = 0
+  for (const event of EVENTS) {
+    if (event.kind === 'fixed' && branch.decisions[event.id] === undefined) {
+      total += Math.abs(event.options[0]?.amount ?? 0)
+    }
+  }
+  return total
+}
+
+export function getNextFixed(branch: Branch): EventDef | null {
+  for (const event of EVENTS) {
+    if (event.kind === 'fixed' && branch.decisions[event.id] === undefined) return event
+  }
+  return null
+}
+
+export function getOption(event: EventDef, optionId: string): OptionDef | null {
+  return event.options.find((option) => option.id === optionId) ?? null
+}
+
+export function resolveEnding(branch: Branch): EndingCode {
+  const attended = branch.decisions['concert-10'] === 'buy'
+  const balance = getBalance(branch)
+  if (!attended) return 'missed'
+  if (balance >= MONTH.seaGoal) return 'double'
+  if (balance >= MONTH.floor) return 'grounded'
+  return 'moonlight'
+}
+
+export function getCompletedUpgrades(branch: Branch): number {
+  return EVENTS.filter((event) => event.id.startsWith('upgrade-') && branch.decisions[event.id] === 'buy').length
+}
+
+export function getSummary(branch: Branch): BranchSummary {
+  const balance = getBalance(branch)
+  const attended = branch.decisions['concert-10'] === 'buy'
+  const coat = branch.decisions['coat-20'] === 'buy' || branch.decisions['coat-follow-21'] === 'buy'
+  const upgrades = getCompletedUpgrades(branch)
+  const items = ['stand-06', 'storage-16', 'cup-26'].filter((id) => branch.decisions[id] === 'buy').length
+  return {
+    branchId: branch.id,
+    label: `第 ${branch.number} 局`,
+    status: branch.status,
+    ending: branch.ending,
+    endingLabel: branch.ending ? ENDINGS[branch.ending].label : '游玩中',
+    balance,
+    endDay: branch.settledDay ?? getCurrentDay(branch),
+    attended,
+    coat,
+    upgrades,
+    upgradeSpend: upgrades * 20,
+    items,
+    seaReady: balance >= MONTH.seaGoal,
+    floorReady: balance >= MONTH.floor,
+    deficitAmount: branch.deficitAmount,
+  }
+}
+
+export function getOptionalRecords(branch: Branch): DecisionRecord[] {
+  return branch.records.filter((record) => record.kind === 'optional')
+}
+
+export function createRewindBranch(source: Branch, eventId: string, id: string, number: number): Branch | null {
+  const recordIndex = source.records.findIndex((record) => record.eventId === eventId && record.kind === 'optional')
+  if (recordIndex < 0) return null
+  const before = source.records.slice(0, recordIndex)
+  const after = source.records.slice(recordIndex + 1)
+  const decisions: Record<string, string> = {}
+  for (const record of before) decisions[record.eventId] = record.optionId
+  const inherited: Record<string, string> = {}
+  for (const record of after) inherited[record.eventId] = record.optionId
+  const timestamp = nowIso()
+  return {
+    id, number, parentId: source.id, rewindEventId: eventId,
+    decisions, inherited, records: before,
+    status: 'playing', ending: null, settledDay: null, deficitAmount: 0,
+    deficitEventTitle: null, createdAt: timestamp, updatedAt: timestamp,
+  }
+}
+
+export function getComparePair(branches: Branch[], activeBranchId: string | null): [Branch, Branch] | null {
+  const active = branches.find((branch) => branch.id === activeBranchId && branch.status === 'settled')
+  if (!active) return null
+  const parent = active.parentId ? branches.find((branch) => branch.id === active.parentId && branch.status === 'settled') : null
+  const other = parent ?? [...branches]
+    .filter((branch) => branch.id !== active.id && branch.status === 'settled')
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+  return other ? [active, other] : null
+}
+
+export function routeOption(route: 'A' | 'B' | 'C' | 'H', event: EventDef): string {
+  if (event.kind === 'fixed') return 'pay'
+  if (route === 'C') return event.id === 'coat-20' ? 'skip' : 'skip'
+  if (route === 'H') return event.id === 'coat-20' ? 'buy' : 'buy'
+  if (event.id.startsWith('upgrade-')) return A_UPGRADE_DAYS.has(event.day) ? 'buy' : 'skip'
+  if (event.id === 'coat-20') return 'wait'
+  if (event.id === 'coat-follow-21') return route === 'B' ? 'buy' : 'skip'
+  if (event.id === 'storage-16' || event.id === 'cup-26') return 'skip'
+  return 'buy'
+}
+
+export function getEventOrThrow(eventId: string): EventDef {
+  const event = EVENT_MAP.get(eventId)
+  if (!event) throw new Error(`Unknown event: ${eventId}`)
+  return event
+}
