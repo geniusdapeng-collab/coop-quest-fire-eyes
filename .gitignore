@@ -11,9 +11,14 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+.env.*
+!.env.example
 
 # Build / self-check process artifacts
 verification-shots
+__pycache__/
+*.pyc
 
 # Editor directories and files
 .vscode/*

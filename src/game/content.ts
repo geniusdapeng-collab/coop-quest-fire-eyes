@@ -69,7 +69,15 @@ export const FOOD_SOUND_BY_DAY: Record<number, string> = {
   31: 'steam',
 }
 
-export const FOOD_VARIANTS = RAW_FOOD_VARIANTS.map((item) => ({ ...item, theme: 'eat' as const, priceTier: 'micro' as const, price: 20, sound: FOOD_SOUND_BY_DAY[item.day] ?? 'sizzle' }))
+export const FOOD_VARIANTS = RAW_FOOD_VARIANTS.map((item) => ({
+  ...item,
+  theme: 'eat' as const,
+  priceTier: 'micro' as const,
+  price: 20,
+  sound: `products/food-${String(item.day).padStart(2, '0')}`,
+  voiceKey: `mother-food-${String(item.day).padStart(2, '0')}`,
+  battleKey: 'tier-micro',
+}))
 
 function foodFor(day: number): FoodVariant {
   const food = FOOD_VARIANTS.find((item) => item.day === day)
@@ -84,6 +92,7 @@ const fixedOptions = [
     description: '先把日子安顿好，再谈心动。',
     amount: 0,
     feedback: '必要的钱就是用来把日子过好的。这笔已按预算记入本月。',
+    voiceKey: 'mother-fixed-pay',
     role: '唠叨丈母娘' as const,
   },
 ]
@@ -111,6 +120,7 @@ export const EVENTS: EventDef[] = ([
         {
           id: 'skip', label: '这次先吃原套餐', description: '不升级，本次不新增支出。', amount: 0, actionLabel: '这餐先吃原套餐',
           feedback: '原套餐也能吃好。这次只是没有多付 20 元，不记成你赚了 20 元。',
+          voiceKey: 'father-upgrade-skip',
           role: '节俭老丈人',
         },
       ],
@@ -132,7 +142,7 @@ export const EVENTS: EventDef[] = ([
     id: 'stand-06', day: 6, time: '20:00', title: '140 元，解放双手', shortTitle: '手机支架 140 元',
     trigger: '视频、追剧、下厨，都给手机一个好角度。',
     kind: 'optional', scene: 'stand', detail: '买了会解决视频通话不稳的问题；不买则余额不变，但旧支架仍然损坏。',
-    food: { day: 6, key: 'stand', name: '解放双手手机支架', alt: '解放双手的桌面手机支架', scenario: '让手机先立起来，双手轻松一点。', tags: ['解放双手', '桌面好角度'], merchant: '稳稳数码生活馆', delivery: '12 月 8 日送达', stock: '现货 23 件', theme: 'live', priceTier: 'daily', price: 140 },
+    food: { day: 6, key: 'stand', name: '解放双手手机支架', alt: '解放双手的桌面手机支架', scenario: '让手机先立起来，双手轻松一点。', tags: ['解放双手', '桌面好角度'], merchant: '稳稳数码生活馆', delivery: '12 月 8 日送达', stock: '现货 23 件', theme: 'live', priceTier: 'daily', price: 140, sound: 'products/scene-stand', voiceKey: 'mother-stand-v2', battleKey: 'stand' },
     options: [
       {
         id: 'buy', label: '140 元，马上解放双手', description: '把摇晃和手持都留在昨天，现在升级桌面体验。', amount: -140, actionLabel: '马上解放双手', reward: '自在桌面时光',
@@ -142,6 +152,7 @@ export const EVENTS: EventDef[] = ([
       {
         id: 'skip', label: '先继续手持', description: '暂不升级，本次不新增支出。', amount: 0, actionLabel: '这次先手持继续',
         feedback: '这笔钱留下了，使用不便也留下了。合不合适，月底由你自己回看。',
+        voiceKey: 'mother-stand-skip',
         role: '唠叨丈母娘',
       },
     ],
@@ -156,7 +167,7 @@ export const EVENTS: EventDef[] = ([
     id: 'concert-10', day: 10, time: '20:00', title: '480 元，去现场热爱', shortTitle: '演出票 480 元',
     trigger: '和朋友，把 12 月 12 日变成共同回忆。',
     kind: 'optional', scene: 'concert', detail: '买票会在 12 月 12 日参加演出；不买会保留 480 元，但固定心愿缺席。',
-    food: { day: 10, key: 'concert', name: '好友现场演出票', alt: '和朋友一起去的现场演出票', scenario: '把 12 月 12 日留给共同热爱。', tags: ['好友现场局', '共同热爱'], merchant: '现场星球票务', delivery: '12 月 11 日 20:00 前出票', stock: '连座余量充足', theme: 'play', priceTier: 'wish', price: 480 },
+    food: { day: 10, key: 'concert', name: '好友现场演出票', alt: '和朋友一起去的现场演出票', scenario: '把 12 月 12 日留给共同热爱。', tags: ['好友现场局', '共同热爱'], merchant: '现场星球票务', delivery: '12 月 11 日 20:00 前出票', stock: '连座余量充足', theme: 'play', priceTier: 'wish', price: 480, sound: 'products/scene-concert', voiceKey: 'mother-concert-v2', battleKey: 'concert' },
     options: [
       {
         id: 'buy', label: '480 元，锁定我的现场席位', description: '和朋友一起赴约，把这一晚收进自己的记忆。', amount: -480, actionLabel: '马上去看演唱会', reward: '12 月 12 日现场席位',
@@ -166,6 +177,7 @@ export const EVENTS: EventDef[] = ([
       {
         id: 'skip', label: '这次先不去现场', description: '把这次约定留在故事里，等待下一次现场。', amount: 0, actionLabel: '这场演出先错过',
         feedback: '480 元留下了，演出也会错过。我不替你判输赢，月底再看这个取舍合不合适。',
+        voiceKey: 'father-concert-skip',
         role: '节俭老丈人',
       },
     ],
@@ -174,7 +186,7 @@ export const EVENTS: EventDef[] = ([
     id: 'storage-16', day: 16, time: '21:00', title: '140 元，收纳清爽生活', shortTitle: '收纳箱 140 元',
     trigger: '赶上满减，把整洁和从容一起带回家。',
     kind: 'optional', scene: 'storage', detail: '已有替代物是已知事实；买或不买都不会触发道德评分。',
-    food: { day: 16, key: 'storage', name: '清爽收纳箱', alt: '让房间更清爽的收纳箱', scenario: '让杂物各就各位，回家先松一口气。', tags: ['杂物各就各位', '回家先松口气'], merchant: '有序收纳研究所', delivery: '12 月 18 日送达', stock: '现货 41 件', theme: 'live', priceTier: 'daily', price: 140 },
+    food: { day: 16, key: 'storage', name: '清爽收纳箱', alt: '让房间更清爽的收纳箱', scenario: '让杂物各就各位，回家先松一口气。', tags: ['杂物各就各位', '回家先松口气'], merchant: '有序收纳研究所', delivery: '12 月 18 日送达', stock: '现货 41 件', theme: 'live', priceTier: 'daily', price: 140, sound: 'products/scene-storage', voiceKey: 'mother-storage-v2', battleKey: 'storage' },
     options: [
       {
         id: 'buy', label: '凑单 140 元，带走整洁方案', description: '赶上满减，多一只备用，让整理更轻松。', amount: -140, actionLabel: '马上拥有整洁空间', reward: '整洁收纳空间',
@@ -184,6 +196,7 @@ export const EVENTS: EventDef[] = ([
       {
         id: 'skip', label: '先整理好现有空间', description: '使用已有收纳箱，不新增支出。', amount: 0, actionLabel: '先整理现有空间',
         feedback: '家里那只还能用，这次不凑也说得通。只记选择，不给你发“节俭牌坊”。',
+        voiceKey: 'father-storage-skip',
         role: '节俭老丈人',
       },
     ],
@@ -198,7 +211,7 @@ export const EVENTS: EventDef[] = ([
     id: 'coat-20', day: 20, time: '20:00', title: '900 元，穿上这份心动', shortTitle: '外套 900 元',
     trigger: '这个冬天，让喜欢真正属于你。',
     kind: 'optional', scene: 'coat', detail: '立即买会扣 900 元；冷静满 24 小时后回访；放回去则不再提醒。',
-    food: { day: 20, key: 'coat', name: '冬季心动外套', alt: '精品店暖光中的冬季心动外套', scenario: '这个冬天，让喜欢真正属于你。', tags: ['冬季心动款', '把喜欢穿上身'], merchant: '冬岛衣橱', delivery: '12 月 23 日送达', stock: '当前尺码余 7 件', theme: 'wear', priceTier: 'premium', price: 900 },
+    food: { day: 20, key: 'coat', name: '冬季心动外套', alt: '精品店暖光中的冬季心动外套', scenario: '这个冬天，让喜欢真正属于你。', tags: ['冬季心动款', '把喜欢穿上身'], merchant: '冬岛衣橱', delivery: '12 月 23 日送达', stock: '当前尺码余 7 件', theme: 'wear', priceTier: 'premium', price: 900, sound: 'products/scene-coat', voiceKey: 'mother-coat-v2', battleKey: 'coat' },
     options: [
       {
         id: 'buy', label: '立即拿下，把心动穿在身上', description: '让喜欢真正成为这个冬天的一部分，现在就把心动穿回家。', amount: -900, actionLabel: '马上穿上这份心动', reward: '冬季心动外套',
@@ -208,11 +221,13 @@ export const EVENTS: EventDef[] = ([
       {
         id: 'wait', label: '再想想，明天 20:00 决定', description: '今天不扣款，保留一次冷静回访。', amount: 0, actionLabel: '把心动留到明天',
         feedback: '等一天不等于省下 900 元。明天 20:00 还要自己做一次决定。',
+        voiceKey: 'father-coat-wait',
         role: '节俭老丈人',
       },
       {
         id: 'skip', label: '把外套放回去', description: '这次先不穿它，把心动留给下一次相遇。', amount: 0, actionLabel: '这次先放下外套',
         feedback: '外套放回去了，900 元留在这个月。下个月若还喜欢，也允许重新选择。',
+        voiceKey: 'mother-coat-skip',
         role: '唠叨丈母娘',
       },
     ],
@@ -221,7 +236,7 @@ export const EVENTS: EventDef[] = ([
     id: 'coat-follow-21', day: 21, time: '20:00', title: '最后 2 小时，别再错过心动', shortTitle: '外套最后决定',
     trigger: '还喜欢，就把它带回家。',
     kind: 'optional', scene: 'coat', conditionalOn: { eventId: 'coat-20', optionId: 'wait' },
-    food: { day: 21, key: 'coat', name: '冬季心动外套', alt: '精品店暖光中的冬季心动外套', scenario: '这个冬天，让喜欢真正属于你。', tags: ['冬季心动款', '把喜欢穿上身'], merchant: '冬岛衣橱', delivery: '12 月 23 日送达', stock: '当前尺码余 7 件', theme: 'wear', priceTier: 'premium', price: 900 },
+    food: { day: 21, key: 'coat', name: '冬季心动外套', alt: '精品店暖光中的冬季心动外套', scenario: '这个冬天，让喜欢真正属于你。', tags: ['冬季心动款', '把喜欢穿上身'], merchant: '冬岛衣橱', delivery: '12 月 23 日送达', stock: '当前尺码余 7 件', theme: 'wear', priceTier: 'premium', price: 900, sound: 'products/scene-coat', voiceKey: 'mother-coat-follow-v2', battleKey: 'coat' },
     detail: '买与放回都能获得平和反馈；此后不再催促。',
     options: [
       {
@@ -232,6 +247,7 @@ export const EVENTS: EventDef[] = ([
       {
         id: 'skip', label: '这次先放下外套', description: '继续看海的故事，让心动停在今天。', amount: 0, actionLabel: '把心动留给看海',
         feedback: '这次你把 900 元留给了看海。不是外套不好，是你选了更想先完成的事。',
+        voiceKey: 'mother-coat-follow-skip',
         role: '唠叨丈母娘',
       },
     ],
@@ -246,7 +262,7 @@ export const EVENTS: EventDef[] = ([
     id: 'cup-26', day: 26, time: '20:00', title: '140 元，把温暖带出门', shortTitle: '保温杯 140 元',
     trigger: '下一口热饮，出门也刚刚好。',
     kind: 'optional', scene: 'cup', detail: '不买只代表本局没有这笔支出，不产生现实节省或收益。',
-    food: { day: 26, key: 'cup', name: '冬日随身保温杯', alt: '冬日窗边的绿色保温杯', scenario: '下一口热饮，出门也刚刚好。', tags: ['温暖随身', '出门热乎'], merchant: '暖行器物社', delivery: '12 月 29 日送达', stock: '森林绿余 18 件', theme: 'beauty', priceTier: 'daily', price: 140 },
+    food: { day: 26, key: 'cup', name: '冬日随身保温杯', alt: '冬日窗边的绿色保温杯', scenario: '下一口热饮，出门也刚刚好。', tags: ['温暖随身', '出门热乎'], merchant: '暖行器物社', delivery: '12 月 29 日送达', stock: '森林绿余 18 件', theme: 'beauty', priceTier: 'daily', price: 140, sound: 'products/scene-cup', voiceKey: 'mother-cup-v2', battleKey: 'cup' },
     options: [
       {
         id: 'buy', label: '让温暖每天跟着我', description: '现在带走新保温杯，下一口热饮出门也能享受。', amount: -140, actionLabel: '马上把温暖带在身边', reward: '冬日随身温暖',
@@ -256,6 +272,7 @@ export const EVENTS: EventDef[] = ([
       {
         id: 'skip', label: '先用好现在的杯子', description: '本次不支付 140 元。', amount: 0, actionLabel: '先用好现在的杯子',
         feedback: '现在的杯子还能用，这次就不添新的。没有现实省钱奖章，只有一笔清楚的选择。',
+        voiceKey: 'father-cup-skip',
         role: '节俭老丈人',
       },
     ],
@@ -317,6 +334,30 @@ export const BATTLE_COPY: Partial<Record<SceneKind, { father: string; friend: st
   storage: { father: '家里明明还有收纳箱！满减最会让人觉得“不买就亏”。先想清楚，是空间需要，还是满减在催你。', friend: '多一只备用不是罪，能让房间更清爽也挺好。你买的是整理后的轻松，不是那只盒子本身。' },
   coat: { father: '900 元！黄鼠狼一喊限时，你就准备付款？先告诉我，它是真适合你的冬天，还是倒计时让你心跳加速。', friend: '可你已经喜欢它很久了。外套不是一次性快乐，通勤旅行都能穿。认真喜欢的东西，可以认真拥有。' },
   cup: { father: '现在的杯子不是还能用吗？别被“冬天该有一个”这句话带着跑。要换可以，先说清新杯到底让你更方便在哪里。', friend: '出门还能喝到热的，是很具体的幸福。新杯子如果让你更愿意照顾自己，那这份温暖就值得。' },
+}
+
+export const TIER_BATTLE_COPY: Record<string, { father: string; friend: string }> = {
+  'tier-micro': {
+    father: '手先停一下！20 元是不多，可每一次都说是小奖励，月底就会连成一笔账。先想清楚，这份小心动是真喜欢，还是随手一点。',
+    friend: '别把二十元的小快乐也说成罪过。忙了这么久，认真奖励自己一次很正当。知道为什么喜欢，就痛快选，我站你这边。',
+  },
+  'tier-daily': {
+    father: '手先停一下！140 元买这件商品或服务，先别被满减和凑单带着走。它到底能解决什么问题？说清用途，再买也不迟。',
+    friend: '一件真正用得上的东西，或一次真想体验的服务，都不必先感到内疚。需要、喜欢、预算也想清楚了，我就支持你。',
+  },
+  'tier-wish': {
+    father: '480 元不是小数目！这件商品或体验，是你早就想要的心愿，还是一时被气氛推着走？别把真实喜欢和别人家的热闹混在一起。',
+    friend: '有些体验不是为了划算，是为了把喜欢的生活留下来。只要这笔心愿是你自己选的，不是被别人催的，我就支持你去。',
+  },
+  'tier-premium': {
+    father: '900 元！先把手从付款键上拿开。这件商品或体验到底适合不适合你，别看倒计时，先看你真正会怎么用、能用多久。',
+    friend: '认真喜欢的东西，可以认真拥有。只要它不是一时冲动，而是你考虑过的选择，就不必因为价格先责怪自己。',
+  },
+}
+
+export function battleCopyFor(event: EventDef): { father: string; friend: string } {
+  const tierCopy = event.food?.battleKey ? TIER_BATTLE_COPY[event.food.battleKey] : undefined
+  return tierCopy ?? BATTLE_COPY[event.scene]!
 }
 
 export const FUTURE_BASIC_LIFE = [

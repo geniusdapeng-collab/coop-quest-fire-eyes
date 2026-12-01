@@ -47,6 +47,8 @@ export interface FoodVariant {
   orderAction?: string
   successText?: string
   sound?: string
+  voiceKey?: string
+  battleKey?: string
 }
 
 export interface OptionDef {
@@ -57,6 +59,7 @@ export interface OptionDef {
   actionLabel?: string
   reward?: string
   feedback: string
+  voiceKey?: string
   role: '节俭老丈人' | '唠叨丈母娘' | '发薪月旁白'
 }
 
@@ -125,6 +128,7 @@ export interface FeedbackState {
   amount: number
   role: OptionDef['role']
   text: string
+  voiceKey?: string
   crash: CashCrash | null
 }
 

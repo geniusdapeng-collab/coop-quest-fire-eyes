@@ -11,11 +11,11 @@ declare global {
     __coopDebug?: () => GameSnapshot
     __coopEvent?: () => string | null
     __coopSpeech?: () => SpeechRecord[]
-    __coopSpeechPlayback?: () => { src: string; state: string; currentTime: number }
+    __coopSpeechPlayback?: () => { src: string; state: string; currentTime: number; error: string }
     __coopMusicMood?: MusicMood
     __coopAudioState?: () => { mood: MusicMood; state: string; src: string; volume: number }
     __coopCueState?: string
-    __coopCuePlayback?: () => { cue: string; state: string }
+    __coopCuePlayback?: () => { cue: string; state: string; src: string; currentTime: number; error: string }
   }
 }
 

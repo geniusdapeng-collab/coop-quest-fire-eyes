@@ -22,6 +22,7 @@ export class AudioSystem {
   private musicElement: HTMLAudioElement | null = null;
   private cueElement: HTMLAudioElement | null = null;
   private currentCue = '';
+  private cueError = '';
   private mood: MusicMood = 'calm';
   private disposed = false;
   muted = false;
@@ -137,11 +138,22 @@ export class AudioSystem {
     this.cueElement = new Audio(`/audio/cues/${cue}.mp3`);
     this.cueElement.preload = 'auto';
     this.cueElement.volume = 0.24;
-    void this.cueElement.play().catch(() => undefined);
+    this.cueError = '';
+    this.cueElement.onplaying = () => { this.cueError = ''; };
+    this.cueElement.onerror = () => { this.cueError = `无法播放 ${cue}`; };
+    void this.cueElement.play().catch((error: unknown) => {
+      this.cueError = error instanceof Error ? error.message : String(error);
+    });
   }
 
-  getCueState(): { cue: string; state: string } {
-    return { cue: this.currentCue, state: this.cueElement && !this.cueElement.paused ? 'playing' : 'stopped' };
+  getCueState(): { cue: string; state: string; src: string; currentTime: number; error: string } {
+    return {
+      cue: this.currentCue,
+      state: this.cueElement && !this.cueElement.paused ? 'playing' : 'stopped',
+      src: this.cueElement?.src ?? '',
+      currentTime: this.cueElement?.currentTime ?? 0,
+      error: this.cueError,
+    };
   }
 
   stopCue(): void {

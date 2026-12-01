@@ -1,6 +1,10 @@
+/// <reference types="node" />
+
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { FOOD_VARIANTS, getSoundCue, productMediaFor } from './content'
-import { EVENT_MAP } from './content'
+import { EVENT_MAP, EVENTS, FOOD_VARIANTS, getSoundCue, productMediaFor } from './content'
 import { getBudgetProfile, getHighTierVariant, getMicroBatch, HIGH_TIER_LIBRARY, LIFE_THEMES, MICRO_LIBRARY } from './product-library'
 import { GameStore } from './store'
 import { routeOption } from './model'
@@ -67,6 +71,51 @@ describe('生活游戏库', () => {
     expect(new Set(items.map((item) => item.successText)).size).toBe(items.length)
   })
 
+  it('每个商品都有独立 cue 与成功语音，文件真实存在且 cue 不重复', () => {
+    const specialProducts = EVENTS.filter((event) => event.food && !event.id.startsWith('upgrade')).map((event) => event.food!)
+    const products = [...FOOD_VARIANTS, ...specialProducts, ...MICRO_LIBRARY, ...HIGH_TIER_LIBRARY]
+    const cueOwners = new Map<string, string>()
+    const voiceKeys = new Set<string>()
+    const battleKeys = new Set<string>()
+    for (const item of products) {
+      expect(item.sound, `${item.name}缺少独立音效`).toBeTruthy()
+      expect(item.voiceKey, `${item.name}缺少成功语音`).toBeTruthy()
+      expect(item.battleKey, `${item.name}缺少 Battle 绑定`).toBeTruthy()
+      const previousOwner = cueOwners.get(item.sound!)
+      expect(previousOwner === undefined || previousOwner === item.name, `${item.sound}被不同商品共用`).toBe(true)
+      cueOwners.set(item.sound!, item.name)
+      voiceKeys.add(item.voiceKey!)
+      battleKeys.add(item.battleKey!)
+      const cuePath = resolve(process.cwd(), 'public', 'audio', 'cues', `${item.sound}.mp3`)
+      const voicePath = resolve(process.cwd(), 'public', 'audio', 'tts', `${item.voiceKey}.mp3`)
+      expect(existsSync(cuePath), `${item.name}的 cue 文件不存在`).toBe(true)
+      expect(existsSync(voicePath), `${item.name}的成功语音不存在`).toBe(true)
+    }
+    expect(products).toHaveLength(65)
+    expect(cueOwners.size).toBe(64)
+    expect(voiceKeys.size).toBe(65)
+    const cueHashes = new Set([...cueOwners.keys()].map((sound) => {
+      const path = resolve(process.cwd(), 'public', 'audio', 'cues', `${sound}.mp3`)
+      return createHash('sha256').update(readFileSync(path)).digest('hex')
+    }))
+    expect(cueHashes.size, '不同商品不能只是复用同一个音频文件').toBe(64)
+    for (const key of battleKeys) {
+      expect(existsSync(resolve(process.cwd(), 'public', 'audio', 'tts', `father-${key}.mp3`))).toBe(true)
+      expect(existsSync(resolve(process.cwd(), 'public', 'audio', 'tts', `friend-${key}.mp3`))).toBe(true)
+    }
+  })
+
+  it('固定支出与跳过反馈也绑定当前文案语音', () => {
+    for (const event of EVENTS) {
+      for (const option of event.options) {
+        const voiceKey = option.id === 'buy' && event.kind === 'optional' ? event.food?.voiceKey : option.voiceKey
+        expect(voiceKey, `${event.id}/${option.id}缺少语音绑定`).toBeTruthy()
+        expect(existsSync(resolve(process.cwd(), 'public', 'audio', 'tts', `${voiceKey}.mp3`))).toBe(true)
+      }
+    }
+    expect(existsSync(resolve(process.cwd(), 'public', 'audio', 'tts', 'mother-crash-v3.mp3'))).toBe(true)
+  })
+
   it('高客单替代保持价格档', () => {
     expect(getHighTierVariant(2, 'daily').price).toBe(140)
     expect(getHighTierVariant(2, 'wish').price).toBe(480)
@@ -96,5 +145,20 @@ describe('生活库接入分支', () => {
     }
     expect(store.getSummary()!.balance).toBe(1360)
     expect(store.getSummary()!.ending).toBe('double')
+  })
+
+  it('换批后下单记录、反馈与语音都使用当前商品', () => {
+    const store = new GameStore(false)
+    store.rotateLibrarySeed()
+    store.confirmNewMonth()
+    const event = store.getNextEvent()!
+    const product = event.food!
+    store.choose(event.id, 'buy', '真心喜欢')
+    const snapshot = store.getSnapshot()
+    const branch = store.getActiveBranch()!
+    expect(snapshot.feedback?.text).toBe(`${product.successText} 你亲口选的理由是：“真心喜欢”。`)
+    expect(snapshot.feedback?.voiceKey).toBe(product.voiceKey)
+    expect(branch.records.at(-1)?.title).toBe(product.name)
+    expect(branch.records.at(-1)?.optionLabel).toBe(event.options.find((option) => option.id === 'buy')?.label)
   })
 })

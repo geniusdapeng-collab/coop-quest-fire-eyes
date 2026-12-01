@@ -6,7 +6,7 @@ import {
   Save, ShieldCheck, ShoppingBag, Sparkles, Ticket, Trash2, Shuffle,
   Waves, X,
 } from 'lucide-react'
-import { BATTLE_COPY, ENDINGS, EVENT_MAP, MONTH, PRODUCT_DETAILS, PRODUCT_MEDIA, eventDate, productMediaFor, shortDate } from '@/game/content'
+import { ENDINGS, EVENT_MAP, MONTH, PRODUCT_DETAILS, PRODUCT_MEDIA, battleCopyFor, eventDate, productMediaFor, shortDate } from '@/game/content'
 import { getBalance, getCurrentDay, getOptionalRecords, getPurchaseStreak, getShoppingBreakdown, getSummary, needsPurchaseBattle } from '@/game/model'
 import { gameStore } from '@/game/store'
 import { characterSpeech } from '@/game/speech'
@@ -80,18 +80,18 @@ function TypewriterText({ text }: { text: string }) {
   return <><span className="sr-only">{text}</span><span aria-hidden="true">{text.slice(0, count)}{count < text.length && <i className="type-cursor" />}</span></>
 }
 
-function CharacterDialogue({ role, text, queue = false }: { role: DialogueRole; text: string; queue?: boolean }) {
+function CharacterDialogue({ role, text, queue = false, voiceKey }: { role: DialogueRole; text: string; queue?: boolean; voiceKey?: string }) {
   const mood = role === '节俭老丈人' ? 'stern' : role === '热心闺蜜' ? 'soft' : role === '唠叨丈母娘'
     ? (gameStore.getSnapshot().screen === 'settlement' ? 'sharp' : 'happy') : 'neutral'
   useEffect(() => {
     const crashDelay = role === '唠叨丈母娘' && mood === 'sharp' && text.includes('现在轮到我了') ? 900 : 0
     if (!crashDelay) {
-      characterSpeech.speak(text, role, mood, queue)
+      characterSpeech.speak(text, role, mood, queue, voiceKey)
       return
     }
-    const timer = window.setTimeout(() => characterSpeech.speak(text, role, mood, queue), crashDelay)
+    const timer = window.setTimeout(() => characterSpeech.speak(text, role, mood, queue, voiceKey), crashDelay)
     return () => window.clearTimeout(timer)
-  }, [text, role, mood, queue])
+  }, [text, role, mood, queue, voiceKey])
   return <div className={`character-dialogue ${role === '节俭老丈人' ? 'father' : role === '热心闺蜜' ? 'friend' : 'mother'}`}>
     <div className="character-avatar"><CharacterAvatar role={role} /></div>
     <div className="dialogue-bubble"><strong>{role}</strong><p><TypewriterText text={text} /></p></div>
@@ -320,7 +320,7 @@ function EventScreen({ playSound }: { playSound: (id: SfxId) => void }) {
 
 function FeedbackScreen({ playSound }: { playSound: (id: SfxId) => void }) {
   const feedback = gameStore.getSnapshot().feedback!
-  const event = EVENT_MAP.get(feedback.eventId)!
+  const event = gameStore.getEventById(feedback.eventId)
   const next = gameStore.getNextEvent()
   const purchase = event.kind === 'optional' && feedback.amount < 0
   if (purchase) {
@@ -335,7 +335,7 @@ function FeedbackScreen({ playSound }: { playSound: (id: SfxId) => void }) {
       <span className="success-medal"><Check size={34} /></span>
       <span className="eyebrow">快乐到账 · 太会选了</span>
       <h1>{title}</h1>
-      <CharacterDialogue role="唠叨丈母娘" text={motherText} />
+      <CharacterDialogue role="唠叨丈母娘" text={motherText} voiceKey={feedback.voiceKey} />
       <div className="joy-streak"><Sparkles size={20} /><strong>{streak > 1 ? `快乐连击 × ${streak}` : '快乐图鉴 + 1'}</strong><span>{streak > 1 ? '心动连续兑现，小鸡也越来越兴奋' : '第一份快乐已经收藏'}</span></div>
       <div className="success-receipt"><span><ShoppingBag size={20} />{chosenOption?.reward ?? '本月快乐心愿'}</span><strong>快乐已到账</strong></div>
       <div className="success-note"><Sparkles size={17} />快乐已经兑现，不用看账。继续往前，看看这个月还会遇到什么。</div>
@@ -348,7 +348,7 @@ function FeedbackScreen({ playSound }: { playSound: (id: SfxId) => void }) {
     <span className="success-medal calm"><Check size={30} /></span>
     <span className="eyebrow">{fixed ? '必要支出已确认' : '这次选择已完成'}</span>
     <h1>{fixed ? '这一期，已经办妥' : '继续你的发薪月故事'}</h1>
-    <CharacterDialogue role={feedback.role} text={feedback.text} />
+    <CharacterDialogue role={feedback.role} text={feedback.text} voiceKey={feedback.voiceKey} />
     <div className="success-receipt"><span>{fixed ? <ShieldCheck size={20} /> : <Leaf size={20} />}{fixed ? '本期必要安排' : '本月这次选择'}</span><strong>{fixed ? '已办妥' : '已记录'}</strong></div>
     <div className="success-note"><Clock3 size={17} />{next ? <>下一件事：<strong>{shortDate(next.day)} {next.time} · {next.title}</strong></> : <>这个月的所有事件已处理，可以查看结局。</>}</div>
     <button className="button primary large full" autoFocus onClick={() => { playSound(next ? 'move' : 'win'); gameStore.continueAfterFeedback() }}>{next ? (next.options[0].actionLabel ?? '继续下一份快乐') : '看看这个月的结局'}<ChevronRight size={19} /></button>
@@ -402,12 +402,8 @@ function ProductDetailScreen({ playSound }: { playSound: (id: SfxId) => void }) 
 
 function PurchaseBattleScreen({ playSound }: { playSound: (id: SfxId) => void }) {
   const event = gameStore.getEventById(gameStore.getSnapshot().detailEventId!)
-  const copy = event.scene === 'upgrade' && event.food
-    ? {
-      father: `手先停一下！${event.food.name}听起来就香，可“只要 20 元”也不是免单理由。今天这份快乐，到底是你真想吃，还是被香味牵着走？`,
-      friend: `${event.food.tags.join('，')}，画面都出来了。忙成这样，认真吃点好的不过分。想清楚就吃，我站你这边。`,
-    }
-    : BATTLE_COPY[event.scene]!
+  const copy = battleCopyFor(event)
+  const battleKey = event.food?.battleKey ?? event.scene
   const buyOption = event.options.find((option) => option.id === 'buy')!
   const [showFriend, setShowFriend] = useState(false)
   const [reason, setReason] = useState<string | null>(null)
@@ -421,8 +417,8 @@ function PurchaseBattleScreen({ playSound }: { playSound: (id: SfxId) => void })
     <h1>先停一下，再决定</h1>
     <p className="battle-intro">不用服从任何一方。听完，再把你自己的理由留下。</p>
     <div className="battle-stage">
-      <CharacterDialogue role="节俭老丈人" text={copy.father} />
-      {showFriend && <CharacterDialogue role="热心闺蜜" text={copy.friend} queue />}
+      <CharacterDialogue role="节俭老丈人" text={copy.father} voiceKey={`father-${battleKey}`} />
+      {showFriend && <CharacterDialogue role="热心闺蜜" text={copy.friend} voiceKey={`friend-${battleKey}`} queue />}
     </div>
     <div className="reason-picker"><strong>你买它，是因为什么？</strong><div>{reasons.map((item) => <button key={item} data-reason={item} aria-pressed={reason === item} className={reason === item ? 'selected' : ''} onClick={() => { setReason(item); playSound('ui') }}>{item}</button>)}</div></div>
     <HoldToConfirm label={`${reason ? `就选“${reason}”，` : '先选一个理由'}${buyOption.actionLabel}`} disabled={!reason || !showFriend} duration={1200} onComplete={() => { navigator.vibrate?.(35); playSound('win'); gameStore.choose(event.id, 'buy', reason!) }} className="battle-confirm" />
@@ -501,7 +497,7 @@ function CashCrashSettlement({ branch, playSound }: { branch: Branch; playSound:
     <div className="days-warning"><Clock3 size={21} /><span><strong>这个月还剩 {crash.remainingMonthDays} 天。</strong>不是月底才需要钱；下一笔必要开支已经在日历上等你。</span></div>
     <div className="crash-list"><span className="section-label"><CalendarDays size={17} />接下来仍要支付</span>{crash.items.map((item) => <div key={`${item.date}-${item.label}`}><span>{item.date} · {item.label}</span><strong>{money(item.amount)} 元</strong></div>)}</div>
     <ShoppingList branch={branch} />
-    <div className="crash-dialogue"><CharacterDialogue role="唠叨丈母娘" text={`现在轮到我了。刚才那 ${getPurchaseStreak(branch)} 连击，我可是一次没落地记着呢。别拿“就想奖励自己”当万能挡箭牌，快乐收好了，接下来的饭和生活，你自己说怎么办？`} /></div>
+    <div className="crash-dialogue"><CharacterDialogue role="唠叨丈母娘" voiceKey="mother-crash-v3" text={`现在轮到我了。刚才那一串“就想奖励自己”，我可是一次没落地记着呢。别拿这句话当万能挡箭牌：${getPurchaseStreak(branch)} 连击收好了，接下来的饭和生活，你自己说怎么办？`} /></div>
     <div className="settlement-actions">
       <button className="button primary large full" onClick={() => { playSound('ui'); gameStore.openRewind() }}><RotateCcw size={19} />回到一个消费决定前</button>
       <div className="button-grid"><button className="button secondary" onClick={() => gameStore.openReplay()}><History size={18} />查看消费轨迹</button><button className="button secondary" onClick={() => { playSound('move'); gameStore.restartMonth() }}><Play size={18} />从月初重开</button></div>

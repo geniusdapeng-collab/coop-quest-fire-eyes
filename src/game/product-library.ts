@@ -137,7 +137,9 @@ function praise(text: string, index: number): string {
 export const MICRO_LIBRARY = RAW_MICRO_LIBRARY.map((item, index) => ({
   ...item,
   successText: praise(item.successText, index),
-  sound: MICRO_SOUND_BY_NAME[item.name] ?? THEME_CUES[item.theme],
+  sound: `products/library-micro-${String(index).padStart(2, '0')}`,
+  voiceKey: `product-micro-${String(index).padStart(2, '0')}`,
+  battleKey: `tier-${item.priceTier}`,
 }))
 
 const RAW_HIGH_TIER_LIBRARY: LibraryItem[] = [
@@ -158,7 +160,9 @@ const RAW_HIGH_TIER_LIBRARY: LibraryItem[] = [
 export const HIGH_TIER_LIBRARY = RAW_HIGH_TIER_LIBRARY.map((item, index) => ({
   ...item,
   successText: praise(item.successText, index + 3),
-  sound: HIGH_SOUND_BY_NAME[item.name] ?? THEME_CUES[item.theme],
+  sound: `products/library-high-${String(index).padStart(2, '0')}`,
+  voiceKey: `product-high-${String(index).padStart(2, '0')}`,
+  battleKey: `tier-${item.priceTier}`,
 }))
 
 export const THEME_CUES: Record<LifeTheme, string> = {

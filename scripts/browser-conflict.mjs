@@ -92,7 +92,7 @@ try {
         await page.waitForFunction(() => window.__coopAudioState?.().state === 'playing')
         assert.ok((await page.evaluate(() => window.__coopAudioState())).src.includes('bgm-happy.mp3'))
         await page.waitForFunction(() => window.__coopCuePlayback?.().state === 'playing', null, { timeout: 5000 })
-        assert.equal(await page.evaluate(() => window.__coopCuePlayback().cue), 'steam')
+        assert.equal(await page.evaluate(() => window.__coopCuePlayback().cue), 'products/food-11')
         await shot('conflict-concrete-food.png')
         await chooseOption(0)
         assert.ok((await state()).feedback.text.includes('一个人也能拥有的小火炉'))
@@ -122,23 +122,28 @@ try {
         const backgroundImage = await page.locator('.scene-pane').evaluate((node) => getComputedStyle(node).backgroundImage)
         assert.ok(backgroundImage.includes('concert.webp'))
         await page.waitForFunction(() => window.__coopCuePlayback?.().state === 'playing', null, { timeout: 5000 })
-        assert.equal(await page.evaluate(() => window.__coopCuePlayback().cue), 'applause')
+        assert.equal(await page.evaluate(() => window.__coopCuePlayback().cue), 'products/scene-concert')
         assert.equal(await page.locator('#game-canvas').evaluate((node) => getComputedStyle(node).zIndex), '24')
         assert.equal(await page.locator('#game-canvas').evaluate((node) => getComputedStyle(node).pointerEvents), 'none')
         await page.waitForSelector('.hero-hotspot', { timeout: 8000 })
         assert.equal(await page.locator('.hero-hotspot').count(), 1)
         assert.equal(await page.locator('.hero-hotspot').evaluate((node) => getComputedStyle(node).zIndex), '26')
         const heroBefore = await page.evaluate(() => window.__coopStats())
-        await page.mouse.move(heroBefore.heroX, heroBefore.heroY)
+        const heroBox = await page.locator('.hero-hotspot').boundingBox()
+        assert.ok(heroBox)
+        const heroStartX = heroBox.x + heroBox.width / 2
+        const heroStartY = heroBox.y + heroBox.height / 2
+        await page.mouse.move(heroStartX, heroStartY)
         await page.mouse.down()
-        await page.mouse.move(heroBefore.heroX - 170, heroBefore.heroY + 30, { steps: 8 })
+        await page.mouse.move(heroStartX - 170, heroStartY + 30, { steps: 12 })
         await page.mouse.up()
         await page.waitForTimeout(500)
         const heroMoved = await page.evaluate(() => window.__coopStats())
         assert.ok(heroMoved.heroX < heroBefore.heroX - 80)
-        await page.mouse.click(heroMoved.heroX, heroMoved.heroY)
-        await page.waitForTimeout(120)
-        assert.equal((await page.evaluate(() => window.__coopStats())).heroTapping, true)
+        const tappedHeroBox = await page.locator('.hero-hotspot').boundingBox()
+        assert.ok(tappedHeroBox)
+        await page.mouse.click(tappedHeroBox.x + tappedHeroBox.width / 2, tappedHeroBox.y + tappedHeroBox.height / 2)
+        await page.waitForFunction(() => window.__coopStats().heroTapping === true, null, { timeout: 1500 })
         await shot('conflict-hero-drag.png')
         assert.equal(await page.locator('.hold-orbit').count(), 1)
         assert.equal(await page.locator('.hold-center').evaluate((node) => getComputedStyle(node).borderRadius), '50%')
@@ -174,6 +179,10 @@ try {
         assert.equal((await state()).screen, 'battle')
         assert.ok((await page.locator('.battle-stage').textContent()).includes('节俭老丈人'))
         assert.equal(await page.locator('.battle-confirm').isDisabled(), true)
+        await page.waitForFunction(() => {
+          const playback = window.__coopSpeechPlayback?.()
+          return playback?.src.includes('father-concert.mp3') && playback.currentTime > 0.04 && !playback.error
+        })
         await page.waitForSelector('.character-dialogue.friend')
         assert.ok((await page.locator('.battle-stage').textContent()).includes('热心闺蜜'))
         const debateSpeech = await page.evaluate(() => window.__coopSpeech())
@@ -181,6 +190,10 @@ try {
         assert.ok(debateSpeech.some((item) => item.role === '热心闺蜜' && item.mood === 'soft' && item.source === 'mp3'))
         assert.ok(debateSpeech.some((item) => item.voice.includes('Yunxi')))
         assert.ok(debateSpeech.some((item) => item.voice.includes('Xiaoyi')))
+        await page.waitForFunction(() => {
+          const playback = window.__coopSpeechPlayback?.()
+          return playback?.src.includes('friend-concert.mp3') && playback.currentTime > 0.04 && !playback.error
+        }, null, { timeout: 20000 })
         await page.locator('[data-reason="真心喜欢"]').click()
         await page.waitForFunction(() => !document.querySelector('.battle-confirm')?.disabled)
         assert.equal(await page.locator('.hold-orbit').count(), 1)
@@ -211,7 +224,10 @@ try {
         assert.equal(happySpeech.source, 'mp3')
         assert.ok(happySpeech.voice.includes('Xiaoxiao'))
         assert.ok(happySpeech.text.includes('这张票一拿下'))
-        await page.waitForFunction(() => window.__coopSpeechPlayback?.().src.includes('mother-concert-v2.mp3'))
+        await page.waitForFunction(() => {
+          const playback = window.__coopSpeechPlayback?.()
+          return playback?.src.includes('mother-concert-v2.mp3') && playback.currentTime > 0.04 && !playback.error
+        })
         assert.ok(!happySpeech.text.includes('我可都记着呢'))
         await page.waitForTimeout(220)
         assert.equal((await page.evaluate(() => window.__coopStats())).celebrating, true)
@@ -231,7 +247,7 @@ try {
       }
       if (id === 'coat-20') {
         await page.waitForFunction(() => window.__coopCuePlayback?.().state === 'playing', null, { timeout: 5000 })
-        assert.equal(await page.evaluate(() => window.__coopCuePlayback().cue), 'cloth')
+        assert.equal(await page.evaluate(() => window.__coopCuePlayback().cue), 'products/scene-coat')
         await shot('conflict-03-coat-options.png')
         await chooseOption(0)
         assert.equal((await state()).feedback.crash.shortfall, 70)
@@ -253,7 +269,10 @@ try {
         assert.ok((await page.locator('.dialogue-bubble').textContent()).includes('唠叨丈母娘'))
         assert.ok((await page.locator('.dialogue-bubble').textContent()).includes('连击'))
         await page.waitForFunction(() => window.__coopSpeech().some((item) => item.role === '唠叨丈母娘' && item.mood === 'sharp' && item.source === 'mp3'))
-        await page.waitForFunction(() => window.__coopSpeechPlayback?.().src.includes('mother-crash-v2.mp3'))
+        await page.waitForFunction(() => {
+          const playback = window.__coopSpeechPlayback?.()
+          return playback?.src.includes('mother-crash-v3.mp3') && playback.currentTime > 0.04 && !playback.error
+        })
         assert.equal(await page.evaluate(() => window.__coopCuePlayback().cue), 'roar')
         assert.equal(await page.evaluate(() => window.__coopSpeechPlayback().state), 'playing')
         const crashAction = await page.locator('.settlement-actions > .button.primary').boundingBox()

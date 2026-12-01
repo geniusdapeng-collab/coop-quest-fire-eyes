@@ -220,8 +220,9 @@ export class GameStore {
   choose(eventId: string, optionId: string, reason?: string): boolean {
     const branch = this.requireActive()
     if (branch.status !== 'playing') return false
-    const next = getNextEvent(branch)
-    if (!next || next.id !== eventId) return false
+    const baseNext = getNextEvent(branch)
+    if (!baseNext || baseNext.id !== eventId) return false
+    const next = resolveEvent(baseNext, branch)
     const option = getOption(next, optionId)
     if (!option) return false
     const before = getBalance(branch)
@@ -236,8 +237,9 @@ export class GameStore {
     this.applyRecord(branch, next, option)
     const feedback: FeedbackState = {
       branchId: branch.id, eventId, optionId, before, after: getBalance(branch),
-      amount: option.amount, role: next.kind === 'optional' ? '唠叨丈母娘' : option.role,
+      amount: option.amount, role: option.role,
       text: reason ? `${option.feedback} 你亲口选的理由是：“${reason}”。` : option.feedback,
+      voiceKey: next.kind === 'optional' && option.amount < 0 ? next.food?.voiceKey : option.voiceKey,
       crash: next.kind === 'optional' && option.amount < 0 ? getCashCrash(branch, next.day) : null,
     }
     this.state = {
@@ -286,11 +288,12 @@ export class GameStore {
     let applied = 0
     let guard = 0
     while (guard++ < 80) {
-      const next = getNextEvent(branch)
-      if (!next) {
+      const baseNext = getNextEvent(branch)
+      if (!baseNext) {
         this.settleActive(branch)
         return
       }
+      const next = resolveEvent(baseNext, branch)
       if (next.kind === 'fixed') {
         const option = next.options[0]
         if (getBalance(branch) + option.amount < 0) {
@@ -330,7 +333,9 @@ export class GameStore {
           feedback: {
             branchId: branch.id, eventId: next.id, optionId: option.id,
             before, after: getBalance(branch), amount: option.amount,
-            role: next.kind === 'optional' ? '唠叨丈母娘' : option.role, text: option.feedback, crash,
+            role: option.role, text: option.feedback,
+            voiceKey: next.kind === 'optional' && option.amount < 0 ? next.food?.voiceKey : option.voiceKey,
+            crash,
           },
         }
         this.emit()

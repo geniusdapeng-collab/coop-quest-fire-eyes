@@ -142,14 +142,14 @@ export default function Home() {
       characterSpeech.cancel()
       audioRef.current?.playCue('roar')
       window.__coopCueState = 'roar'
-      window.__coopCuePlayback = () => audioRef.current?.getCueState() ?? { cue: 'roar', state: 'stopped' }
+      window.__coopCuePlayback = () => audioRef.current?.getCueState() ?? { cue: 'roar', state: 'stopped', src: '', currentTime: 0, error: '' }
       return
     }
     if (!media || !visualEvent || !['event', 'product-detail'].includes(snapshot.screen)) return
     const cue = getSoundCue(visualEvent)
     audioRef.current?.playCue(cue)
     window.__coopCueState = cue
-    window.__coopCuePlayback = () => audioRef.current?.getCueState() ?? { cue, state: 'stopped' }
+    window.__coopCuePlayback = () => audioRef.current?.getCueState() ?? { cue, state: 'stopped', src: '', currentTime: 0, error: '' }
   }, [media?.src, snapshot.screen, visualEvent?.id])
   const displaySnapshot = snapshot.screen === 'paused' ? { ...snapshot, screen: snapshot.resumeScreen } : snapshot
   const inGame = !['title', 'onboarding'].includes(snapshot.screen)
