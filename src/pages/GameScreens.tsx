@@ -126,8 +126,10 @@ function EventScreen({ playSound }: { playSound: (id: SfxId) => void }) {
         const after = balance + option.amount
         const disabled = event.kind === 'optional' && after < 0
         const purchase = event.kind === 'optional' && option.amount < 0
-        return <button key={option.id} className={`option-card option-${index} ${purchase ? 'purchase' : 'choice'}`} disabled={disabled} onClick={() => { playSound(purchase ? 'win' : 'ui'); gameStore.choose(event.id, option.id) }}>
-          <span className="option-key">{index + 1}</span><span className="option-copy"><strong>{option.label}</strong><small>{option.description}</small>{purchase && <span className="purchase-prompt"><Sparkles size={14} />开心拿下，立即继续</span>}</span><span className="option-amount"><Amount value={option.amount} signed />{disabled && <small>余额不足</small>}<ChevronRight size={18} /></span>
+        const single = event.options.length === 1
+        const visibleLabel = single ? '确认支付并继续' : option.label
+        return <button key={option.id} className={`option-card option-${index} ${purchase ? 'purchase' : 'choice'} ${single ? 'single' : ''}`} disabled={disabled} onClick={() => { playSound(purchase ? 'win' : 'ui'); gameStore.choose(event.id, option.id) }}>
+          <span className="option-key">{index + 1}</span><span className="option-copy"><strong>{visibleLabel}</strong><small>{option.description}</small>{purchase && <span className="purchase-prompt"><Sparkles size={14} />开心拿下，立即继续</span>}</span><span className="option-amount"><Amount value={option.amount} signed />{disabled && <small>余额不足</small>}<ChevronRight size={18} /></span>
         </button>
       })}
     </div>
@@ -157,13 +159,16 @@ function FeedbackScreen({ playSound }: { playSound: (id: SfxId) => void }) {
       <span className="footnote">购买结果已写入模拟账本 · 发薪月可从顶部主动查看</span>
     </div>
   }
-  return <div className="screen feedback-screen">
-    <span className="eyebrow">选择已写入这一条时间线</span>
-    <div className="balance-change"><div><small>选择前</small><strong>{money(feedback.before)}</strong></div><ChevronRight size={26} /><div className={feedback.amount < 0 ? 'changed' : ''}><small>选择后</small><strong>{money(feedback.after)}</strong></div><span className="change-amount"><Amount value={feedback.amount} signed /></span></div>
-    <div className="role-quote"><RoleMark role={feedback.role} /><div><strong>{feedback.role}</strong><blockquote>{feedback.text}</blockquote></div></div>
-    <div className="consequence-note"><Clock3 size={18} /><span>{next ? <>下一事件：<strong>{shortDate(next.day)} {next.time} · {next.title}</strong></> : <>这个月的所有事件已处理，可以查看结局。</>}</span></div>
-    <button className="button primary large full" autoFocus onClick={() => { playSound(next ? 'move' : 'win'); gameStore.continueAfterFeedback() }}>{next ? '继续下一事件' : '查看月末结局'}<ChevronRight size={19} /></button>
-    <span className="footnote">事件：{eventDate(event)} · 旧选择可在结算后回溯</span>
+  const fixed = event.kind === 'fixed'
+  return <div className="screen feedback-screen completion-screen">
+    <span className="success-medal calm"><Check size={30} /></span>
+    <span className="eyebrow">{fixed ? '必要支出已确认' : '这次选择已完成'}</span>
+    <h1>{fixed ? '这一期，已经办妥' : '继续你的发薪月故事'}</h1>
+    <p className="success-lead">{feedback.role}：{feedback.text}</p>
+    <div className="success-receipt"><span>{fixed ? <ShieldCheck size={20} /> : <Leaf size={20} />}{event.shortTitle}</span><strong>{money(Math.abs(feedback.amount))} 元</strong></div>
+    <div className="success-note"><Clock3 size={17} />{next ? <>下一件事：<strong>{shortDate(next.day)} {next.time} · {next.title}</strong></> : <>这个月的所有事件已处理，可以查看结局。</>}</div>
+    <button className="button primary large full" autoFocus onClick={() => { playSound(next ? 'move' : 'win'); gameStore.continueAfterFeedback() }}>{next ? '继续下一件事' : '查看月末结局'}<ChevronRight size={19} /></button>
+    <span className="footnote">事件：{eventDate(event)} · 当前余额不在此页展示，可在顶部主动查看发薪月</span>
   </div>
 }
 

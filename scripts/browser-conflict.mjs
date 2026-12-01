@@ -49,6 +49,12 @@ try {
     }
     if (current.screen === 'event') {
       const id = await eventId()
+      if (id === 'rent-05') {
+        assert.equal(await page.locator('.option-card.single').count(), 1)
+        const height = await page.locator('.option-card.single').evaluate((node) => node.getBoundingClientRect().height)
+        assert.ok(height >= 120)
+        await shot('conflict-00-big-rent-button.png')
+      }
       if (id === 'concert-10') {
         assert.equal(await page.locator('.option-card.purchase').count(), 1)
         assert.equal(await page.locator('.option-card.choice').count(), 1)
@@ -80,6 +86,9 @@ try {
       continue
     }
     if (current.screen === 'feedback') {
+      assert.equal(await page.locator('.balance-change').count(), 0)
+      assert.equal(await page.getByText('选择前', { exact: true }).count(), 0)
+      assert.equal(await page.getByText('选择后', { exact: true }).count(), 0)
       await page.locator('.feedback-screen .button.primary').click()
       continue
     }
@@ -87,7 +96,7 @@ try {
   }
 
   await page.getByRole('button', { name: '回到一个消费决定前' }).click()
-  await page.locator('.rewind-card').filter({ hasText: '黄鼠狼叼来了外套券' }).click()
+  await page.locator('.rewind-card').filter({ hasText: '冬季心动款' }).click()
   await page.locator('.option-card').nth(2).click()
   await page.locator('.feedback-screen .button.primary').click()
   for (let guard = 0; guard < 60; guard++) {
@@ -95,7 +104,10 @@ try {
     if (current.screen === 'settlement') break
     if (current.screen === 'map') await page.locator('.map-screen .button.primary').first().click()
     else if (current.screen === 'event') await page.locator('.option-card').nth(0).click()
-    else if (current.screen === 'feedback') await page.locator('.feedback-screen .button.primary').click()
+    else if (current.screen === 'feedback') {
+      assert.equal(await page.locator('.balance-change').count(), 0)
+      await page.locator('.feedback-screen .button.primary').click()
+    }
     else throw new Error(`Unexpected recovery screen ${current.screen}`)
   }
   const recovered = await state()

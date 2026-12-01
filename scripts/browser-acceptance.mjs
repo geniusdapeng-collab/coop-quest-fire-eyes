@@ -123,7 +123,7 @@ try {
 
   await page.getByRole('button', { name: '回到一个决定前' }).click()
   await shot(page, 'accept-07-rewind.png')
-  await page.locator('.rewind-card').filter({ hasText: '外套冷静回访' }).click()
+  await page.locator('.rewind-card').filter({ hasText: '最后 2 小时' }).click()
   await page.locator('.option-card').nth(0).click()
   await page.locator('.feedback-screen .button.primary').click()
   await page.getByRole('button', { name: /沿用后续选择并快进/ }).click()

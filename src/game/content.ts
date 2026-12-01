@@ -32,20 +32,20 @@ export const EVENTS: EventDef[] = ([
     id: `upgrade-${String(day).padStart(2, '0')}`,
     day,
     time: '12:30',
-    title: '便利店顺手加点',
+    title: '一口升级｜今天这餐，快乐加倍',
     shortTitle: '加点 20 元',
-    trigger: '原套餐已经能吃饱，收银台亮着“加 20 元升级”。这一次想不想对自己好一点？',
+    trigger: '热气腾腾的升级套餐就在眼前：更丰盛、更满足。只要 20 元，把普通的一餐变成今天的小奖励。',
     kind: 'optional',
     scene: 'upgrade',
     detail: '加点会即时扣 20 元；原套餐不扣款，也不会被包装成“现实省钱”。',
     options: [
       {
-        id: 'buy', label: '这次加点', description: '带走升级套餐，本次支出 20 元。', amount: -20,
-        feedback: '想吃这一口可以。先记住这一次，月底我们再看它一共出现了几回。',
+        id: 'buy', label: '加 20 元，升级这份快乐', description: '更丰盛的套餐现在到手，给今天加一点满足。', amount: -20,
+        feedback: '恭喜你把这个小愿望变成热乎乎的一餐，快乐现在就到。',
         role: '唠叨丈母娘',
       },
       {
-        id: 'skip', label: '保持原套餐', description: '原套餐照常，本次不新增支出。', amount: 0,
+        id: 'skip', label: '这次先吃原套餐', description: '不升级，本次不新增支出。', amount: 0,
         feedback: '原套餐也能吃好。这次只是没有多付 20 元，不记成你赚了 20 元。',
         role: '节俭老丈人',
       },
@@ -64,17 +64,17 @@ export const EVENTS: EventDef[] = ([
     options: fixedOptions.map((option) => ({ ...option, amount: -2400 })),
   },
   {
-    id: 'stand-06', day: 6, time: '20:00', title: '损坏的手机支架', shortTitle: '手机支架 140 元',
-    trigger: '旧支架已经断了。商品页提示“凑单后仅 140 元”，它既是需要，也带着凑单诱因。',
+    id: 'stand-06', day: 6, time: '20:00', title: '解放双手｜140 元升级桌面好时光', shortTitle: '手机支架 140 元',
+    trigger: '旧支架刚好断了。视频通话、追剧、跟着菜谱下厨，都值得一个稳稳的角度。今天 140 元就能安排。',
     kind: 'optional', scene: 'stand', detail: '买了会解决视频通话不稳的问题；不买则余额不变，但旧支架仍然损坏。',
     options: [
       {
-        id: 'buy', label: '买手机支架', description: '为明确的使用需要支付 140 元。', amount: -140,
-        feedback: '旧支架确实坏了，这 140 元有明确用途。需要的东西不必硬说成浪费。',
+        id: 'buy', label: '140 元，马上解放双手', description: '把摇晃和手持都留在昨天，现在升级桌面体验。', amount: -140,
+        feedback: '恭喜你把舒适角度带回了家，接下来的每次视频都更自在。',
         role: '节俭老丈人',
       },
       {
-        id: 'skip', label: '继续用损坏的', description: '余额不变，使用问题也继续存在。', amount: 0,
+        id: 'skip', label: '先继续手持', description: '暂不升级，本次不新增支出。', amount: 0,
         feedback: '这笔钱留下了，使用不便也留下了。合不合适，月底由你自己回看。',
         role: '唠叨丈母娘',
       },
@@ -87,34 +87,34 @@ export const EVENTS: EventDef[] = ([
     options: fixedOptions.map((option) => ({ ...option, amount: -400 })),
   },
   {
-    id: 'concert-10', day: 10, time: '20:00', title: '朋友演出购票截止', shortTitle: '演出票 480 元',
-    trigger: '朋友已经约好 12 月 12 日一起去。你在月初把这场演出写成了“不想放弃的事”。',
+    id: 'concert-10', day: 10, time: '20:00', title: '好友现场局｜480 元锁定这一晚的热爱', shortTitle: '演出票 480 元',
+    trigger: '喜欢的演出、约好的朋友、12 月 12 日共同的回忆。480 元，不只是一张票，是把期待变成现场。',
     kind: 'optional', scene: 'concert', detail: '买票会在 12 月 12 日参加演出；不买会保留 480 元，但固定心愿缺席。',
     options: [
       {
-        id: 'buy', label: '买下这张票', description: '支付 480 元，12 月 12 日赴约。', amount: -480,
-        feedback: '这张票和你月初写下的心愿对上了。钱花在你真正在意的事上，也值得认真记下。',
+        id: 'buy', label: '480 元，锁定我的现场席位', description: '和朋友一起赴约，把这一晚收进自己的记忆。', amount: -480,
+        feedback: '恭喜你锁定了现场席位，12 月 12 日的热爱已经有了着落。',
         role: '唠叨丈母娘',
       },
       {
-        id: 'skip', label: '放弃本次演出', description: '保留 480 元，固定心愿将缺席。', amount: 0,
+        id: 'skip', label: '这次先不去现场', description: '保留 480 元，固定心愿将缺席。', amount: 0,
         feedback: '480 元留下了，演出也会错过。我不替你判输赢，月底再看这个取舍合不合适。',
         role: '节俭老丈人',
       },
     ],
   },
   {
-    id: 'storage-16', day: 16, time: '21:00', title: '收纳箱凑单', shortTitle: '收纳箱 140 元',
-    trigger: '页面提示“再凑 140 元可参与满减”，可家里那只收纳箱还能正常使用。',
+    id: 'storage-16', day: 16, time: '21:00', title: '满减正好｜再凑 140 元，把整洁带回家', shortTitle: '收纳箱 140 元',
+    trigger: '杂物各就各位，桌面立刻清爽。今天再凑 140 元，不只赶上满减，也给家里多一套从容。',
     kind: 'optional', scene: 'storage', detail: '已有替代物是已知事实；买或不买都不会触发道德评分。',
     options: [
       {
-        id: 'buy', label: '再买一只收纳箱', description: '支付 140 元，多一只备用。', amount: -140,
-        feedback: '你选择了多一只备用。现有收纳箱还能用，这个事实也一起留在账上。',
+        id: 'buy', label: '凑单 140 元，带走整洁方案', description: '赶上满减，多一只备用，让整理更轻松。', amount: -140,
+        feedback: '恭喜你把新的收纳空间带回家了，下一次整理会更轻松。',
         role: '唠叨丈母娘',
       },
       {
-        id: 'skip', label: '这次不凑单', description: '使用已有收纳箱，不新增支出。', amount: 0,
+        id: 'skip', label: '先整理好现有空间', description: '使用已有收纳箱，不新增支出。', amount: 0,
         feedback: '家里那只还能用，这次不凑也说得通。只记选择，不给你发“节俭牌坊”。',
         role: '节俭老丈人',
       },
@@ -127,17 +127,17 @@ export const EVENTS: EventDef[] = ([
     options: fixedOptions.map((option) => ({ ...option, amount: -350 })),
   },
   {
-    id: 'coat-20', day: 20, time: '20:00', title: '黄鼠狼叼来了外套券', shortTitle: '外套 900 元',
-    trigger: '你看中的外套折后 900 元，优惠到 12 月 21 日 22:00。喜欢是真的，看海愿望也是真的。',
+    id: 'coat-20', day: 20, time: '20:00', title: '冬季心动款｜900 元把喜欢穿在身上', shortTitle: '外套 900 元',
+    trigger: '通勤、旅行、见朋友，都能穿上这件心动外套。折后 900 元，优惠只到 12 月 21 日 22:00，喜欢就别让它停在购物车。',
     kind: 'optional', scene: 'coat', detail: '立即买会扣 900 元；冷静满 24 小时后回访；放回去则不再提醒。',
     options: [
       {
-        id: 'buy', label: '现在就买', description: '立即支付 900 元，把喜欢的外套带回来。', amount: -900,
-        feedback: '你喜欢它，也已经看见这笔钱的去向。只要后面的必要支出有着落，这个理由就值得被听见。',
+        id: 'buy', label: '立即拿下，把心动穿在身上', description: '现在支付 900 元，让喜欢真正成为这个冬天的一部分。', amount: -900,
+        feedback: '恭喜你把心动外套穿回了家，这个冬天多了一份期待。',
         role: '节俭老丈人',
       },
       {
-        id: 'wait', label: '冷静 24 小时', description: '今天不扣款，12 月 21 日 20:00 再决定。', amount: 0,
+        id: 'wait', label: '再想想，明天 20:00 决定', description: '今天不扣款，保留一次冷静回访。', amount: 0,
         feedback: '等一天不等于省下 900 元。明天 20:00 还要自己做一次决定。',
         role: '节俭老丈人',
       },
@@ -149,18 +149,18 @@ export const EVENTS: EventDef[] = ([
     ],
   },
   {
-    id: 'coat-follow-21', day: 21, time: '20:00', title: '外套冷静回访', shortTitle: '外套最后决定',
-    trigger: '已经冷静满 24 小时，距离优惠结束还有 2 小时。现在不必被倒计时替你做主。',
+    id: 'coat-follow-21', day: 21, time: '20:00', title: '最后 2 小时｜心动外套，别再停在购物车', shortTitle: '外套最后决定',
+    trigger: '你冷静了一天，还是喜欢它。优惠只到 22:00；有些心动，错过今天就不知道何时再回来。',
     kind: 'optional', scene: 'coat', conditionalOn: { eventId: 'coat-20', optionId: 'wait' },
     detail: '买与放回都能获得平和反馈；此后不再催促。',
     options: [
       {
-        id: 'buy', label: '确认买外套', description: '支付 900 元，接受看海金额随之减少。', amount: -900,
-        feedback: '过了一天，你还是喜欢，也看清了 900 元会从哪里出。这个决定有依据，我认。',
+        id: 'buy', label: '最后机会，确认 900 元带回家', description: '把一天的喜欢变成真正拥有，现在完成订单。', amount: -900,
+        feedback: '恭喜你抓住了仍然喜欢的东西，这件外套终于属于你了。',
         role: '节俭老丈人',
       },
       {
-        id: 'skip', label: '确认放回外套', description: '不支付 900 元，把这笔钱继续留给看海。', amount: 0,
+        id: 'skip', label: '这次先放下外套', description: '不支付 900 元，把这笔钱继续留给看海。', amount: 0,
         feedback: '这次你把 900 元留给了看海。不是外套不好，是你选了更想先完成的事。',
         role: '唠叨丈母娘',
       },
@@ -173,17 +173,17 @@ export const EVENTS: EventDef[] = ([
     options: fixedOptions.map((option) => ({ ...option, amount: -400 })),
   },
   {
-    id: 'cup-26', day: 26, time: '20:00', title: '保温杯凑单', shortTitle: '保温杯 140 元',
-    trigger: '促销写着“第三件更便宜”，单个保温杯 140 元；现有保温杯还能正常使用。',
+    id: 'cup-26', day: 26, time: '20:00', title: '温暖随身装｜140 元把冬日热饮带出门', shortTitle: '保温杯 140 元',
+    trigger: '通勤路上的一口热茶、出门时仍温热的咖啡，新保温杯让冬天多一点舒服。今天 140 元，温暖随身。',
     kind: 'optional', scene: 'cup', detail: '不买只代表本局没有这笔支出，不产生现实节省或收益。',
     options: [
       {
-        id: 'buy', label: '买新保温杯', description: '支付 140 元，旧杯留作备用。', amount: -140,
-        feedback: '新杯买下了，旧杯还能用也记在这里。是不是需要，月底回看时你自己说了算。',
+        id: 'buy', label: '140 元，让温暖每天跟着我', description: '现在带走新保温杯，下一口热饮出门也能享受。', amount: -140,
+        feedback: '恭喜你把随身温暖安排上了，冬日出门多了一件值得期待的小事。',
         role: '唠叨丈母娘',
       },
       {
-        id: 'skip', label: '继续用现在的杯子', description: '本次不支付 140 元。', amount: 0,
+        id: 'skip', label: '先用好现在的杯子', description: '本次不支付 140 元。', amount: 0,
         feedback: '现在的杯子还能用，这次就不添新的。没有现实省钱奖章，只有一笔清楚的选择。',
         role: '节俭老丈人',
       },
