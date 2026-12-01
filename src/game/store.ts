@@ -224,7 +224,7 @@ export class GameStore {
     this.applyRecord(branch, next, option)
     const feedback: FeedbackState = {
       branchId: branch.id, eventId, optionId, before, after: getBalance(branch),
-      amount: option.amount, role: option.role, text: option.feedback,
+      amount: option.amount, role: next.kind === 'optional' ? '唠叨丈母娘' : option.role, text: option.feedback,
       crash: next.kind === 'optional' && option.amount < 0 ? getCashCrash(branch, next.day) : null,
     }
     this.state = {
@@ -318,7 +318,7 @@ export class GameStore {
           feedback: {
             branchId: branch.id, eventId: next.id, optionId: option.id,
             before, after: getBalance(branch), amount: option.amount,
-            role: option.role, text: option.feedback, crash,
+            role: next.kind === 'optional' ? '唠叨丈母娘' : option.role, text: option.feedback, crash,
           },
         }
         this.emit()

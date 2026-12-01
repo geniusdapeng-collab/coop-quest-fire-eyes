@@ -73,6 +73,27 @@ function CharacterDialogue({ role, text }: { role: '节俭老丈人' | '唠叨�
   </div>
 }
 
+export function EventCharacterOverlay() {
+  const snapshot = gameStore.getSnapshot()
+  if (snapshot.screen !== 'event') return null
+  const event = gameStore.getNextEvent()
+  const branch = gameStore.getActiveBranch()
+  if (!event || !branch || event.kind !== 'optional') return null
+  let text: string | null = null
+  if (event.scene === 'upgrade' && [9, 18].includes(event.day)) {
+    const count = branch.records.filter((record) => record.eventId.startsWith('upgrade-') && record.amount < 0).length
+    text = event.day === 9
+      ? `这才 9 号，你已经加了 ${count} 次。又加？我不是拦你吃好点，我是想问：今天这 20 元，到底买到了什么？`
+      : '红笔我得再拿出来一次。加点不是罪，可“每次都只有一点”也不能成为理由。你说说这口快乐值在哪，我就听。'
+  }
+  if (event.scene === 'stand') text = '140 元买支架？先别急着付款。你说它能让视频和做饭都方便，这条用途我认；可别只被“凑单”两个字牵着走。'
+  if (event.scene === 'concert') text = '480 元？丑话说在前面：为了凑单省钱和真心看演出，是两回事。你月初既然把它写成心愿，就别把别的冲动混进来。'
+  if (event.id === 'coat-20') text = '900 元！红笔我得放这儿了。喜欢可以，“限时”不算理由。你真要穿它过冬，就说服我；别被倒计时牵着走。'
+  if (event.id === 'coat-follow-21') text = '一天过去了还喜欢？这条我认。但“最后两小时”仍然不是理由。买可以，别买得稀里糊涂。'
+  if (!text) return null
+  return <div className="event-character-overlay"><span className="interference-tag">事前 · 老丈人拦一下</span><CharacterDialogue key={event.id} role="节俭老丈人" text={text} /></div>
+}
+
 function PageHeading({ eyebrow, title, description }: { eyebrow: string; title: string; description?: string }) {
   return <div className="page-heading"><span className="eyebrow">{eyebrow}</span><h1>{title}</h1>{description && <p>{description}</p>}</div>
 }
@@ -189,6 +210,7 @@ function FeedbackScreen({ playSound }: { playSound: (id: SfxId) => void }) {
   if (purchase) {
     const chosenOption = event.options.find((option) => option.id === feedback.optionId)
     const streak = getPurchaseStreak(gameStore.getActiveBranch()!)
+    const motherText = `${feedback.text}${streak > 1 ? ` 买啦买啦，快乐先收好；这已经是连续第 ${streak} 次心动，我可都记着呢。` : ' 这一笔我也记下来了，等你有空，我再慢慢跟你念叨。'}`
     const title = event.scene === 'concert' ? <>购票成功，<br />演出心愿已锁定</>
       : event.scene === 'coat' ? <>购买成功，<br />喜欢的外套到手了</>
         : event.scene === 'upgrade' ? <>加点成功，<br />先享受这一口</> : <>购买成功，<br />这份喜欢到手了</>
@@ -197,7 +219,7 @@ function FeedbackScreen({ playSound }: { playSound: (id: SfxId) => void }) {
       <span className="success-medal"><Check size={34} /></span>
       <span className="eyebrow">购买成功 · 恭喜你</span>
       <h1>{title}</h1>
-      <CharacterDialogue role={feedback.role} text={feedback.text} />
+      <CharacterDialogue role="唠叨丈母娘" text={motherText} />
       <div className="joy-streak"><Sparkles size={20} /><strong>{streak > 1 ? `快乐连击 × ${streak}` : '快乐图鉴 + 1'}</strong><span>{streak > 1 ? '心动连续兑现，小鸡也越来越兴奋' : '第一份快乐已经收藏'}</span></div>
       <div className="success-receipt"><span><ShoppingBag size={20} />{chosenOption?.reward ?? '本月快乐心愿'}</span><strong>快乐已到账</strong></div>
       <div className="success-note"><Sparkles size={17} />快乐已经兑现，不用看账。继续往前，看看这个月还会遇到什么。</div>
@@ -254,7 +276,7 @@ function CashCrashSettlement({ branch, playSound }: { branch: Branch; playSound:
     <div className="crash-hero"><div><span>当前模拟余额</span><strong>{money(crash.balance)} 元</strong></div><div><span>未来 14 天必要开支</span><strong>{money(crash.required)} 元</strong></div><div className="crash-shortfall"><span>确定缺口</span><strong>−{money(crash.shortfall)} 元</strong></div></div>
     <div className="days-warning"><Clock3 size={21} /><span><strong>这个月还剩 {crash.remainingMonthDays} 天。</strong>不是月底才需要钱；下一笔必要开支已经在日历上等你。</span></div>
     <div className="crash-list"><span className="section-label"><CalendarDays size={17} />接下来仍要支付</span>{crash.items.map((item) => <div key={`${item.date}-${item.label}`}><span>{item.date} · {item.label}</span><strong>{money(item.amount)} 元</strong></div>)}</div>
-    <div className="crash-dialogue"><CharacterDialogue role="节俭老丈人" text="刚才买到喜欢的东西，不需要后悔。现在我们把这条时间线倒回去，看看哪一笔可以让快乐和生活都留下来。" /></div>
+    <div className="crash-dialogue"><CharacterDialogue role="唠叨丈母娘" text={`好了好了，轮到我念叨了：刚才那 ${getPurchaseStreak(branch)} 连击，我看着你开心，也一笔笔记着呢。现在轮到我问你：快乐收好了，接下来的饭和生活，怎么办？`} /></div>
     <div className="settlement-actions">
       <button className="button primary large full" onClick={() => { playSound('ui'); gameStore.openRewind() }}><RotateCcw size={19} />回到一个消费决定前</button>
       <div className="button-grid"><button className="button secondary" onClick={() => gameStore.openReplay()}><History size={18} />查看消费轨迹</button><button className="button secondary" onClick={() => { playSound('move'); gameStore.restartMonth() }}><Play size={18} />从月初重开</button></div>

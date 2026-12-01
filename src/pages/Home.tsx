@@ -3,7 +3,7 @@ import { CalendarDays, Download, Pause, Play, Save, Volume2, VolumeX, X } from '
 import { startGame, stopGame } from '@/game/boot'
 import { AudioSystem, type SfxId } from '@/game/audio'
 import { gameStore } from '@/game/store'
-import { GameScreen } from './GameScreens'
+import { EventCharacterOverlay, GameScreen } from './GameScreens'
 
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>
@@ -134,6 +134,7 @@ export default function Home() {
     <main className="game-layout">
       <section className="scene-pane" aria-label="微缩鸡舍场景">
         <canvas id="game-canvas" ref={canvasRef} aria-hidden="true" />
+        <EventCharacterOverlay />
         {sceneError && <div className="scene-fallback"><SparkleMark /><span>当前设备未启用 3D，玩法和账务不受影响</span></div>}
         <div className="scene-caption"><span className="live-dot" />{snapshot.screen === 'title' ? '一只愿望小鸡，等你开局' : active ? `平行世界 · 第 ${active.number} 局` : '2026 年 12 月 · 演示账期'}</div>
         <div className="scene-stamp">PARALLEL<br />DECEMBER</div>

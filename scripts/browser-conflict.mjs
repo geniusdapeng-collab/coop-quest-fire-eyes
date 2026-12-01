@@ -53,8 +53,11 @@ try {
         assert.equal(await page.locator('.option-card.single').count(), 1)
         assert.equal(await page.locator('.event-ledger').count(), 0)
         const height = await page.locator('.option-card.single').evaluate((node) => node.getBoundingClientRect().height)
-        assert.ok(height >= 120)
+        assert.ok(height >= 96)
         assert.ok(!(await page.locator('.option-card.single').textContent()).includes('−'))
+        const actionBox = await page.locator('.option-card.single .option-amount').boundingBox()
+        assert.ok(actionBox && actionBox.y >= 0 && actionBox.y + actionBox.height <= await page.evaluate(() => window.innerHeight))
+        assert.equal(await page.locator('.option-card.single .option-amount').evaluate((node) => getComputedStyle(node).position), 'fixed')
         await shot('conflict-00-big-rent-button.png')
       }
       if (id === 'concert-10') {
@@ -64,14 +67,22 @@ try {
         const purchaseText = await page.locator('.option-card.purchase').textContent()
         assert.ok(purchaseText.includes('马上去看演唱会'))
         assert.ok(!purchaseText.includes('−'))
+        assert.ok((await page.locator('.event-character-overlay').textContent()).includes('事前 · 老丈人拦一下'))
+        assert.equal(await page.locator('.event-character-overlay').evaluate((node) => getComputedStyle(node).pointerEvents), 'none')
+        const actionBox = await page.locator('.option-card.purchase .option-amount').boundingBox()
+        assert.ok(actionBox && actionBox.y >= 0 && actionBox.y + actionBox.height <= await page.evaluate(() => window.innerHeight))
         await shot('conflict-01-options.png')
         await page.locator('.option-card.purchase').click()
         assert.equal(await page.locator('.purchase-success').count(), 1)
         assert.equal(await page.locator('.balance-change').count(), 0)
         assert.equal(await page.locator('.character-avatar').count(), 1)
+        assert.equal(await page.locator('.event-character-overlay').count(), 0)
+        assert.ok((await page.locator('.dialogue-bubble').textContent()).includes('唠叨丈母娘'))
         await page.waitForTimeout(220)
         assert.equal((await page.evaluate(() => window.__coopStats())).celebrating, true)
-        const fullText = (await state()).feedback.text
+        const continueBox = await page.locator('.feedback-screen > .button.primary').boundingBox()
+        assert.ok(continueBox && continueBox.y >= 0 && continueBox.y + continueBox.height <= await page.evaluate(() => window.innerHeight))
+        const fullText = await page.locator('.dialogue-bubble p .sr-only').textContent()
         await page.waitForFunction((text) => {
           const node = document.querySelector('.dialogue-bubble p span[aria-hidden="true"]')
           return node?.textContent?.length === text.length
@@ -93,6 +104,10 @@ try {
         const crashed = await state()
         assert.equal(crashed.branches.find((branch) => branch.id === crashed.activeBranchId).ending, 'crash')
         assert.equal(await page.locator('.character-avatar').count(), 1)
+        assert.ok((await page.locator('.dialogue-bubble').textContent()).includes('唠叨丈母娘'))
+        assert.ok((await page.locator('.dialogue-bubble').textContent()).includes('连击'))
+        const crashAction = await page.locator('.settlement-actions > .button.primary').boundingBox()
+        assert.ok(crashAction && crashAction.y >= 0 && crashAction.y + crashAction.height <= await page.evaluate(() => window.innerHeight))
         await page.waitForFunction(() => {
           const stats = window.__coopStats()
           return (stats?.chickenScale ?? 1) < 0.6 && (stats?.chickenTilt ?? 0) > 1.35
