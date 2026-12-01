@@ -12,18 +12,20 @@ declare global {
     __coopEvent?: () => string | null
     __coopSpeech?: () => SpeechRecord[]
     __coopMusicMood?: MusicMood
+    __coopAudioState?: () => { mood: MusicMood; state: string; src: string; volume: number }
   }
 }
 
 let session: CoopScene | null = null
 
-export function startGame(canvas: HTMLCanvasElement): void {
+export function startGame(canvas: HTMLCanvasElement): CoopScene {
   stopGame()
   session = createCoopScene(canvas)
   window.__coopStats = () => session?.getStats() ?? { fps: 0, calls: 0, triangles: 0, renderer: 'not mounted' }
   window.__coopDebug = () => gameStore.getSnapshot()
   window.__coopEvent = () => gameStore.getNextEvent()?.id ?? null
   window.__coopSpeech = () => characterSpeech.getHistory()
+  return session
 }
 
 export function stopGame(): void {
@@ -33,4 +35,5 @@ export function stopGame(): void {
   delete window.__coopDebug
   delete window.__coopEvent
   delete window.__coopSpeech
+  delete window.__coopAudioState
 }

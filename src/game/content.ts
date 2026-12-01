@@ -1,4 +1,4 @@
-import type { EndingCode, EventDef, SceneKind } from './types'
+import type { EndingCode, EventDef, FoodVariant, SceneKind } from './types'
 
 export const MONTH = {
   year: 2026,
@@ -16,6 +16,30 @@ export const MONTH = {
 const upgradeDays = [2, 4, 7, 9, 11, 14, 16, 18, 21, 23, 25, 28, 29, 30, 31]
 export const A_UPGRADE_DAYS = new Set([2, 7, 14, 18, 25, 29])
 
+const FOOD_VARIANTS: FoodVariant[] = [
+  { day: 2, key: 'upgrade', name: '脆皮烧肉双蛋饭', alt: '暖光下热气腾腾的脆皮烧肉双蛋饭', scenario: '脆皮会爆汁，溏心蛋刚化开。今天第一口就吃热乎的。', tags: ['脆皮会爆汁', '溏心蛋刚化开'], merchant: '巷口热气食堂', delivery: '下单后 8 分钟出餐', stock: '当前时段可点' },
+  { day: 4, key: 'noodles', name: '辣油牛肉汤面', alt: '红油亮泽的辣油牛肉汤面', scenario: '第一口辣得冒汗，热汤一路暖到胃里。', tags: ['第一口辣得冒汗', '热汤暖到胃里'], merchant: '一碗热汤面馆', delivery: '下单后 10 分钟出餐', stock: '今日牛肉足量' },
+  { day: 7, key: 'burger', name: '爆浆芝士炸鸡堡', alt: '芝士拉丝的爆浆炸鸡堡配冰饮', scenario: '咬开就是流心，周五晚上先快乐。', tags: ['咬开就是流心', '周五晚上先快乐'], merchant: '深夜炸鸡铺', delivery: '下单后 12 分钟出餐', stock: '热柜现货 9 份' },
+  { day: 9, key: 'curry', name: '浓咖喱鸡排饭', alt: '酱汁浓稠的咖喱鸡排饭', scenario: '酱汁裹满米饭，加班日先救一口。', tags: ['酱汁裹满米饭', '加班日先救一口'], merchant: '咖喱研究所', delivery: '下单后 9 分钟出餐', stock: '鸡排现炸中' },
+  { day: 11, key: 'hotpot', name: '番茄浓汤肥牛锅', alt: '冒着热气的番茄浓汤肥牛小锅', scenario: '汤汁酸得开胃，一人小锅也热气腾腾。', tags: ['汤汁酸得开胃', '一人小锅也热乎'], merchant: '暖锅一人食', delivery: '下单后 14 分钟出餐', stock: '肥牛卷余 16 份' },
+  { day: 14, key: 'curry', name: '咖喱厚蛋鸡腿饭', alt: '厚蛋盖在咖喱鸡腿饭上', scenario: '厚蛋一勺压下去，周五快乐直接加倍。', tags: ['厚蛋一勺压下去', '周五快乐加倍'], merchant: '咖喱研究所', delivery: '下单后 10 分钟出餐', stock: '厚蛋现煎 6 份' },
+  { day: 16, key: 'hotpot', name: '番茄肥牛浓汤面', alt: '酸甜浓汤里的肥牛汤面', scenario: '先喝汤再吃面，冬夜不冷场。', tags: ['先喝汤再吃面', '冬夜不冷场'], merchant: '暖锅一人食', delivery: '下单后 13 分钟出餐', stock: '汤头现熬 4 锅' },
+  { day: 18, key: 'noodles', name: '黑椒牛肉盖饭', alt: '黑椒酱汁裹住牛肉的热乎盖饭', scenario: '肉香先冲出来，一整碗都有底气。', tags: ['肉香先冲出来', '一整碗都有底气'], merchant: '一碗热汤面馆', delivery: '下单后 9 分钟出餐', stock: '黑椒现炒 12 份' },
+  { day: 21, key: 'burger', name: '芝士瀑布鸡肉堡', alt: '芝士从炸鸡堡边流下来的套餐', scenario: '拉丝刚好接住，快乐直接翻倍。', tags: ['拉丝刚好接住', '快乐直接翻倍'], merchant: '深夜炸鸡铺', delivery: '下单后 11 分钟出餐', stock: '芝士热熔 8 份' },
+  { day: 23, key: 'upgrade', name: '蜜汁叉烧双蛋饭', alt: '油亮蜜汁叉烧配双蛋的盖饭', scenario: '叉烧油亮发光，双蛋把饭喂饱。', tags: ['叉烧油亮发光', '双蛋把饭喂饱'], merchant: '巷口热气食堂', delivery: '下单后 9 分钟出餐', stock: '叉烧现切 10 份' },
+  { day: 25, key: 'hotpot', name: '冬阴功海鲜小锅', alt: '酸辣冬阴功海鲜小锅', scenario: '酸辣先来一口，小锅也有大满足。', tags: ['酸辣先来一口', '小锅也有大满足'], merchant: '暖锅一人食', delivery: '下单后 15 分钟出餐', stock: '海鲜小锅余 5 份' },
+  { day: 28, key: 'bbq', name: '孜然羊排串配冰柠', alt: '孜然羊排串与冰柠檬茶', scenario: '炭火气先扑脸，冰火一口爽到。', tags: ['炭火气先扑脸', '冰火一口爽到'], merchant: '炭火气羊排串', delivery: '下单后 16 分钟出餐', stock: '羊排现烤 11 串' },
+  { day: 29, key: 'taro', name: '芋泥奶茶配小酥肉', alt: '厚芋泥奶茶与金黄小酥肉', scenario: '芋泥厚得挂杯，甜咸刚好撞一下。', tags: ['芋泥厚得挂杯', '甜咸刚好撞一下'], merchant: '芋泥厚乳茶', delivery: '下单后 7 分钟可取', stock: '今日芋泥余 9 杯' },
+  { day: 30, key: 'bbq', name: '香辣冒菜一人锅', alt: '热气翻滚的香辣冒菜一人锅', scenario: '月底也要吃得热闹，每一筷都冒气。', tags: ['月底也要吃得热闹', '每一筷都冒气'], merchant: '炭火气羊排串', delivery: '下单后 13 分钟出餐', stock: '冒菜底料余 7 份' },
+  { day: 31, key: 'taro', name: '深夜治愈关东煮', alt: '热汤里的萝卜、鱼丸与深夜关东煮', scenario: '萝卜吸满热汤，为这一年好好收尾。', tags: ['萝卜吸满热汤', '为这一年好好收尾'], merchant: '芋泥厚乳茶', delivery: '下单后 6 分钟可取', stock: '深夜热汤满格' },
+]
+
+function foodFor(day: number): FoodVariant {
+  const food = FOOD_VARIANTS.find((item) => item.day === day)
+  if (!food) throw new Error(`Missing food variant for day ${day}`)
+  return food
+}
+
 const fixedOptions = [
   {
     id: 'pay',
@@ -28,29 +52,33 @@ const fixedOptions = [
 ]
 
 export const EVENTS: EventDef[] = ([
-  ...upgradeDays.map((day): EventDef => ({
-    id: `upgrade-${String(day).padStart(2, '0')}`,
-    day,
-    time: '12:30',
-    title: '一口升级，快乐加倍',
-    shortTitle: '加点 20 元',
-    trigger: '只要 20 元，今天这餐就更满足一点。',
-    kind: 'optional',
-    scene: 'upgrade',
-    detail: '加点会即时扣 20 元；原套餐不扣款，也不会被包装成“现实省钱”。',
-    options: [
-      {
-        id: 'buy', label: '加 20 元，升级这份快乐', description: '更丰盛的套餐现在到手，给今天加一点满足。', amount: -20, actionLabel: '马上获得这份快乐', reward: '快乐升级餐',
-        feedback: '恭喜你把这个小愿望变成热乎乎的一餐，快乐现在就到。',
-        role: '唠叨丈母娘',
-      },
-      {
-        id: 'skip', label: '这次先吃原套餐', description: '不升级，本次不新增支出。', amount: 0, actionLabel: '这餐先吃原套餐',
-        feedback: '原套餐也能吃好。这次只是没有多付 20 元，不记成你赚了 20 元。',
-        role: '节俭老丈人',
-      },
-    ],
-  })),
+  ...upgradeDays.map((day): EventDef => {
+    const food = foodFor(day)
+    return {
+      id: `upgrade-${String(day).padStart(2, '0')}`,
+      day,
+      time: '12:30',
+      title: food.name,
+      shortTitle: '加点 20 元',
+      trigger: food.scenario,
+      kind: 'optional',
+      scene: 'upgrade',
+      detail: `${food.name}会即时扣 20 元；原套餐不扣款，也不会被包装成“现实省钱”。`,
+      food,
+      options: [
+        {
+          id: 'buy', label: `来一份${food.name}`, description: `${food.tags[0]}，${food.tags[1]}。`, amount: -20, actionLabel: `马上吃到${food.name}`, reward: food.name,
+          feedback: `恭喜你吃到${food.name}，这份快乐已经热乎乎到手。`,
+          role: '唠叨丈母娘',
+        },
+        {
+          id: 'skip', label: '这次先吃原套餐', description: '不升级，本次不新增支出。', amount: 0, actionLabel: '这餐先吃原套餐',
+          feedback: '原套餐也能吃好。这次只是没有多付 20 元，不记成你赚了 20 元。',
+          role: '节俭老丈人',
+        },
+      ],
+    }
+  }),
   {
     id: 'life-03', day: 3, time: '18:00', title: '第一周吃饭与通勤', shortTitle: '基础生活 350 元',
     trigger: '这一周的吃饭和通勤预算到期，先照顾基本生活。', kind: 'fixed', scene: 'fixed',
@@ -200,6 +228,11 @@ export const PRODUCT_MEDIA: Partial<Record<SceneKind, { src: string; alt: string
   storage: { src: '/products/storage.webp', alt: '阳光房间里整齐摆放的收纳盒' },
   coat: { src: '/products/coat.webp', alt: '精品店暖光中的驼色冬季外套' },
   cup: { src: '/products/cup.webp', alt: '冬日窗边带有热气的绿色保温杯' },
+}
+
+export function productMediaFor(event: EventDef): { src: string; alt: string } | undefined {
+  if (event.food) return { src: event.food.key === 'upgrade' ? '/products/upgrade.webp' : `/products/food-${event.food.key}.webp`, alt: event.food.alt }
+  return PRODUCT_MEDIA[event.scene]
 }
 
 export const PRODUCT_DETAILS: Partial<Record<SceneKind, {

@@ -11,6 +11,12 @@
 - `public/products/coat.webp`：冬季外套时尚图。
 - `public/products/cup.webp`：保温杯生活方式图。
 - `public/products/splash-dragon.webp`：西方喷火恶龙与紧抱钱袋的小鸡；小鸡带少量焦羽和擦伤，开屏使用大战后守护钱袋的非血腥表现。
+- `public/products/food-noodles.webp`、`food-curry.webp`、`food-burger.webp`、`food-bbq.webp`、`food-hotpot.webp`、`food-taro.webp`：用于 15 次“一口升级”的具象食物商业摄影图。
+
+## 音频素材
+
+- `public/audio/bgm-happy.mp3`、`bgm-sad.mp3`、`bgm-victory.mp3`：本项目生成的程序化合成循环音乐，分别用于欢快消费、凄凉断崖和胜利结算。
+- `public/audio/tts/*.mp3`：通过开源项目 `edge-tts` 调用可用神经音色预生成的角色语音，并按角色调整语速、音高与音量。当前为原型演示素材；正式商业使用前应按目标发行范围重新确认所选语音服务与输出音频的授权条款。
 
 图像未使用第三方品牌标识；生成结果边缘的生成标识已通过裁切移除。上述图像不是实际广告主提供的商品图。
 

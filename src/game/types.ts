@@ -29,6 +29,18 @@ export type SceneKind =
 export type EndingCode = 'deficit' | 'crash' | 'missed' | 'moonlight' | 'grounded' | 'double'
 export type CardStatus = 'pending' | 'done' | 'skipped' | 'rescheduled'
 
+export interface FoodVariant {
+  day: number
+  key: string
+  name: string
+  alt: string
+  scenario: string
+  tags: string[]
+  merchant: string
+  delivery: string
+  stock: string
+}
+
 export interface OptionDef {
   id: string
   label: string
@@ -51,6 +63,7 @@ export interface EventDef {
   scene: SceneKind
   options: OptionDef[]
   detail?: string
+  food?: FoodVariant
   conditionalOn?: { eventId: string; optionId: string }
 }
 

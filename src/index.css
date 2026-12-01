@@ -439,6 +439,11 @@ button svg { flex: 0 0 auto; }
 .option-card.single .selection-dot { border-color: var(--paper-100); background: transparent; }
 .option-card.single.selected .selection-dot { color: var(--forest-950); background: var(--honey-500); border-color: var(--honey-500); }
 .event-confirm { min-height: 58px; margin-top: 16px; font-size: 18px; }
+.hold-confirm { position: relative; overflow: hidden; touch-action: none; }
+.hold-progress { position: absolute; inset: 0; z-index: 0; background: var(--honey-500); transform: scaleX(0); transform-origin: left center; }
+.hold-label { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; }
+.hold-confirm:disabled { opacity: 0.58; }
+.hold-confirm:active .hold-progress { filter: brightness(1.05); }
 .event-confirm:disabled { opacity: 0.5; }
 
 .title-copy .game-title { font-family: "Coop Brush Title", "Noto Serif SC", serif; font-size: clamp(58px, 6.5vw, 82px); font-weight: 400; line-height: 0.98; letter-spacing: 0.02em; text-shadow: 2px 3px 0 rgba(47, 109, 98, 0.12); }
@@ -500,6 +505,14 @@ button svg { flex: 0 0 auto; }
 .medal-ribbon.left { left: 56px; transform: rotate(18deg); }
 .medal-ribbon.right { right: 56px; transform: rotate(-18deg); }
 @keyframes medal-victory { 0% { opacity: 0; transform: scale(0.45) rotate(-12deg); } 65% { opacity: 1; transform: scale(1.08) rotate(3deg); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+
+.desire-tags { display: flex; flex-wrap: wrap; gap: 7px; margin: -8px 0 14px; }
+.desire-tags span { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 999px; color: var(--ink-900); background: var(--honey-100); border: 1px solid var(--honey-500); font-size: 12px; font-weight: 750; box-shadow: 0 5px 14px rgba(133, 96, 20, 0.12); }
+.desire-tags svg { color: var(--coral-500); }
+
+.hero-hotspot { position: fixed; left: 0; top: 0; z-index: 26; border: 0; border-radius: 50%; background: transparent; cursor: grab; touch-action: none; }
+.hero-hotspot:active { cursor: grabbing; }
+.hero-hotspot:focus-visible { outline: 3px solid var(--honey-500); outline-offset: 4px; background: rgba(244, 185, 66, 0.08); }
 
 @media (max-width: 1050px) {
   .game-layout { grid-template-columns: minmax(370px, 0.95fr) minmax(0, 1.05fr); }

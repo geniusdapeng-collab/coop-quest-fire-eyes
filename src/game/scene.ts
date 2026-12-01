@@ -14,11 +14,17 @@ export interface SceneStats {
   crashActive?: boolean
   chickenScale?: number
   chickenTilt?: number
+  heroTapping?: boolean
+  heroX?: number
+  heroY?: number
 }
 
 export interface CoopScene {
   dispose: () => void
   getStats: () => SceneStats
+  attachHeroHotspot: (element: HTMLElement | null) => void
+  dragHero: (clientX: number, clientY: number) => void
+  tapHero: () => void
 }
 
 function mulberry32(seed: number): () => number {
@@ -318,23 +324,82 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
   let immersiveMode = false
   const targetBackground = new THREE.Color(0xDDEBE4)
   const heroRaycaster = new THREE.Raycaster()
-  const heroNdc = new THREE.Vector2()
   const heroPoint = new THREE.Vector3()
+  const heroWorld = new THREE.Vector3()
+  const heroCurrent = new THREE.Vector2(0.64, -0.46)
+  const heroTarget = new THREE.Vector2(0.64, -0.46)
+  const heroRng = mulberry32(20261202)
+  let hotspot: HTMLElement | null = null
+  let heroRoamTimer = 0
+  let heroLastInteraction = 0
+  let heroTapTime = 0
+  let lastImmersiveMode = false
 
   const positionHero = (): void => {
     if (!immersiveMode) {
       world.position.set(0, 0, 0)
       return
     }
-    const narrow = canvas.clientWidth < 600
-    const x = crashActive ? 0.06 : narrow ? 0.64 : 0.6
-    const y = crashActive ? -0.42 : -0.46
-    heroNdc.set(x, y)
-    heroRaycaster.setFromCamera(heroNdc, camera)
+    if (!lastImmersiveMode) {
+      lastImmersiveMode = true
+      heroCurrent.set(0.64, -0.46)
+      heroTarget.copy(heroCurrent)
+      heroLastInteraction = elapsed
+    }
+    if (crashActive) heroTarget.set(0.06, -0.42)
+    else if (elapsed - heroLastInteraction > 2.2) {
+      heroRoamTimer += GameLoop.STEP
+      if (heroRoamTimer > 1.7) {
+        heroRoamTimer = 0
+        heroTarget.set(-0.68 + heroRng() * 1.36, -0.66 + heroRng() * 0.44)
+      }
+    }
+    heroCurrent.lerp(heroTarget, reducedMotion ? 1 : 0.075)
+    heroRaycaster.setFromCamera(heroCurrent, camera)
     const ray = heroRaycaster.ray
     const distance = (0.14 - ray.origin.y) / ray.direction.y
     const point = ray.at(distance, heroPoint)
     world.position.set(point.x - 0.75, 0, point.z - 1.25)
+  }
+
+  const heroScreen = (): { x: number; y: number; size: number } => {
+    const rect = canvas.getBoundingClientRect()
+    chicken.getWorldPosition(heroWorld)
+    heroWorld.project(camera)
+    const x = rect.left + (heroWorld.x + 1) * 0.5 * rect.width
+    const y = rect.top + (1 - heroWorld.y) * 0.5 * rect.height
+    return { x, y, size: rect.width < 600 ? 72 : 88 }
+  }
+
+  const updateHotspot = (): void => {
+    if (!hotspot) return
+    const hero = heroScreen()
+    hotspot.style.width = `${hero.size}px`
+    hotspot.style.height = `${hero.size}px`
+    hotspot.style.transform = `translate3d(${hero.x - hero.size / 2}px, ${hero.y - hero.size / 2}px, 0)`
+  }
+
+  const attachHeroHotspot = (element: HTMLElement | null): void => {
+    hotspot = element
+    if (hotspot) updateHotspot()
+  }
+
+  const dragHero = (clientX: number, clientY: number): void => {
+    if (!immersiveMode) return
+    const rect = canvas.getBoundingClientRect()
+    heroTarget.set(
+      Math.max(-0.72, Math.min(0.72, ((clientX - rect.left) / rect.width) * 2 - 1)),
+      Math.max(-0.72, Math.min(0.58, 1 - ((clientY - rect.top) / rect.height) * 2)),
+    )
+    heroLastInteraction = elapsed
+    heroRoamTimer = 0
+  }
+
+  const tapHero = (): void => {
+    if (!immersiveMode) return
+    heroTapTime = 0.85
+    heroLastInteraction = elapsed
+    heroRoamTimer = 0
   }
 
   const sync = (): void => {
@@ -377,6 +442,7 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
       || (['product-detail', 'battle'].includes(snapshot.screen) && currentEvent?.kind === 'optional')
       || (branch?.ending === 'crash' && snapshot.screen === 'settlement'),
     )
+    if (!immersiveMode) lastImmersiveMode = false
     environment.visible = !immersiveMode
     scene.background = immersiveMode ? null : background
     scene.fog = immersiveMode ? null : fog
@@ -440,6 +506,8 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
         impactMaterial.opacity = 0
         if (!reducedMotion) {
           celebrationTime = Math.max(0, celebrationTime - dt)
+          heroTapTime = Math.max(0, heroTapTime - dt)
+          const tapPulse = heroTapTime > 0 ? Math.sin(((0.85 - heroTapTime) / 0.85) * Math.PI) : 0
           const celebrating = celebrationTime > 0
           const celebrationJump = celebrating
             ? Math.abs(Math.sin((1.45 - celebrationTime) * Math.PI * 3.1)) * 0.42 * Math.min(1, celebrationTime * 2)
@@ -448,10 +516,11 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
           const roamZ = immersiveMode ? Math.cos(elapsed * 0.42) * 0.24 : 0
           chicken.position.x = 0.75 + roamX
           chicken.position.z = 1.25 + roamZ
-          chicken.position.y = 0.14 + Math.sin(elapsed * 2.2) * 0.045 + Math.sin(pulse * Math.PI) * 0.18 + celebrationJump
-          chicken.rotation.z = Math.sin(elapsed * 1.35) * 0.035 + (celebrating ? Math.sin(elapsed * 16) * 0.09 : 0)
-          wingLeft.rotation.z = celebrating ? -0.25 - Math.abs(Math.sin(elapsed * 24)) * 0.95 : 0
-          wingRight.rotation.z = celebrating ? 0.25 + Math.abs(Math.sin(elapsed * 24)) * 0.95 : 0
+          chicken.scale.setScalar(1 + tapPulse * 0.08)
+          chicken.position.y = 0.14 + Math.sin(elapsed * 2.2) * 0.045 + Math.sin(pulse * Math.PI) * 0.18 + celebrationJump + tapPulse * 0.18
+          chicken.rotation.z = Math.sin(elapsed * 1.35) * 0.035 + (celebrating ? Math.sin(elapsed * 16) * 0.09 : 0) + tapPulse * Math.sin(elapsed * 34) * 0.09
+          wingLeft.rotation.z = celebrating || heroTapTime > 0 ? -0.25 - Math.abs(Math.sin(elapsed * (celebrating ? 24 : 34))) * (celebrating ? 0.95 : 1.05) : 0
+          wingRight.rotation.z = celebrating || heroTapTime > 0 ? 0.25 + Math.abs(Math.sin(elapsed * (celebrating ? 24 : 34))) * (celebrating ? 0.95 : 1.05) : 0
           const activeProp = props[sceneKind]
           if (activeProp.visible && celebrating) {
             activeProp.position.y = 0.18 + Math.abs(Math.sin(elapsed * 8)) * 0.2
@@ -476,6 +545,7 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
       camera.zoom = reducedMotion ? targetZoom : camera.zoom + (targetZoom - camera.zoom) * 0.08
       camera.updateProjectionMatrix()
       positionHero()
+      updateHotspot()
       if (confetti.visible) {
         for (let i = 0; i < 48; i++) {
           const base = i * 3
@@ -512,12 +582,18 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
   const rendererName = extension ? String(gl.getParameter(extension.UNMASKED_RENDERER_WEBGL)) : 'WebGL renderer unavailable'
 
   return {
+    attachHeroHotspot,
+    dragHero,
+    tapHero,
     getStats: () => ({
       fps, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, renderer: rendererName,
       celebrating: celebrationTime > 0, crashActive,
       chickenScale: chicken.scale.x, chickenTilt: chicken.rotation.x,
+      heroTapping: heroTapTime > 0,
+      heroX: heroScreen().x, heroY: heroScreen().y,
     }),
     dispose: () => {
+      attachHeroHotspot(null)
       loop.stop()
       document.removeEventListener('visibilitychange', onVisibility)
       resizeObserver.disconnect()

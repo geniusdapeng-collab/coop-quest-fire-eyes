@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft, CalendarDays, Check, ChevronRight, CircleAlert, Clock3,
   Eye, FastForward, GitCompareArrows, Heart, History, Leaf,
@@ -6,7 +6,7 @@ import {
   Save, ShieldCheck, ShoppingBag, Sparkles, Ticket, Trash2,
   Waves, X,
 } from 'lucide-react'
-import { BATTLE_COPY, ENDINGS, EVENT_MAP, MONTH, PRODUCT_DETAILS, PRODUCT_MEDIA, eventDate, shortDate } from '@/game/content'
+import { BATTLE_COPY, ENDINGS, EVENT_MAP, MONTH, PRODUCT_DETAILS, PRODUCT_MEDIA, eventDate, productMediaFor, shortDate } from '@/game/content'
 import { getBalance, getCurrentDay, getOptionalRecords, getPurchaseStreak, getSummary, needsPurchaseBattle } from '@/game/model'
 import { gameStore } from '@/game/store'
 import { characterSpeech } from '@/game/speech'
@@ -102,8 +102,8 @@ export function EventCharacterOverlay() {
   if (event.scene === 'upgrade' && [9, 18].includes(event.day)) {
     const count = branch.records.filter((record) => record.eventId.startsWith('upgrade-') && record.amount < 0).length
     text = event.day === 9
-      ? `这才 9 号，你已经加了 ${count} 次。又加？我不是拦你吃好点，我是想问：今天这 20 元，到底买到了什么？`
-      : '红笔我得再拿出来一次。加点不是罪，可“每次都只有一点”也不能成为理由。你说说这口快乐值在哪，我就听。'
+      ? `这才 9 号，你已经加了 ${count} 次。又是${event.food?.name ?? '这一口'}？我不是拦你吃好点，我是想问：今天这 20 元，到底买到了什么？`
+      : `红笔我得再拿出来一次。${event.food?.name ?? '这一口'}不是罪，可“每次都只有一点”也不能成为理由。你说说这口快乐值在哪，我就听。`
   }
   if (event.scene === 'stand') text = '140 元买支架？先别急着付款。你说它能让视频和做饭都方便，这条用途我认；可别只被“凑单”两个字牵着走。'
   if (event.scene === 'concert') text = '480 元？丑话说在前面：为了凑单省钱和真心看演出，是两回事。你月初既然把它写成心愿，就别把别的冲动混进来。'
@@ -197,6 +197,59 @@ function MapScreen({ playSound }: { playSound: (id: SfxId) => void }) {
   </div>
 }
 
+function HoldToConfirm({ label, onComplete, disabled = false, duration = 1000, className = '' }: {
+  label: string
+  onComplete: () => void
+  disabled?: boolean
+  duration?: number
+  className?: string
+}) {
+  const [progress, setProgress] = useState(0)
+  const frame = useRef(0)
+  const startAt = useRef(0)
+  const stop = (): void => {
+    cancelAnimationFrame(frame.current)
+    frame.current = 0
+  }
+  const reset = (): void => {
+    stop()
+    setProgress(0)
+  }
+  const start = (): void => {
+    if (disabled || frame.current) return
+    startAt.current = performance.now()
+    const tick = (now: number): void => {
+      const next = Math.min(1, (now - startAt.current) / duration)
+      setProgress(next)
+      if (next >= 1) {
+        stop()
+        navigator.vibrate?.(35)
+        onComplete()
+        setProgress(0)
+      } else {
+        frame.current = requestAnimationFrame(tick)
+      }
+    }
+    frame.current = requestAnimationFrame(tick)
+  }
+  useEffect(() => stop, [])
+  return <button
+    className={`button primary large full hold-confirm ${className}`}
+    disabled={disabled}
+    onPointerDown={start}
+    onPointerUp={reset}
+    onPointerCancel={reset}
+    onPointerLeave={reset}
+    onContextMenu={(event) => event.preventDefault()}
+    onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') start() }}
+    onKeyUp={(event) => { if (event.key === 'Enter' || event.key === ' ') reset() }}
+    aria-label={`长按确认：${label}`}
+  >
+    <span className="hold-progress" style={{ transform: `scaleX(${progress})` }} aria-hidden="true" />
+    <span className="hold-label">{disabled ? '先完成这一步' : `长按 · ${label}`}</span>
+  </button>
+}
+
 function EventScreen({ playSound }: { playSound: (id: SfxId) => void }) {
   const branch = gameStore.getActiveBranch()!
   const event = gameStore.getNextEvent()!
@@ -220,13 +273,14 @@ function EventScreen({ playSound }: { playSound: (id: SfxId) => void }) {
   return <div className="screen event-screen">
     <div className="screen-topline"><span className="world-badge"><span />{shortDate(event.day)} · {event.time}</span><span>{event.kind === 'fixed' ? '必要支出' : '可选消费'}</span></div>
     <PageHeading eyebrow={event.kind === 'fixed' ? '先把日子过好' : event.scene === 'coat' ? '黄鼠狼来了' : '这个月的一个小决定'} title={event.title} description={event.trigger} />
+    {event.food && <div className="desire-tags">{event.food.tags.map((tag) => <span key={tag}><Sparkles size={13} />{tag}</span>)}</div>}
     <div className="option-list" role="radiogroup" aria-label={`${event.title}选项`}>
       {event.options.map((option) => {
         const disabled = event.kind === 'optional' && balance + option.amount < 0
         const purchase = event.kind === 'optional' && option.amount < 0
         const single = event.options.length === 1
         const selected = option.id === selectedId
-        const media = purchase ? PRODUCT_MEDIA[event.scene] : undefined
+        const media = purchase ? productMediaFor(event) : undefined
         return <div className="option-shell" key={option.id}>
           <button role="radio" aria-checked={selected} className={`option-card ${single ? 'single' : purchase ? 'purchase' : 'choice'} ${selected ? 'selected' : ''}`} disabled={disabled} onClick={() => { setSelectedId(option.id); playSound('ui') }}>
             <span className="selection-dot" aria-hidden="true">{selected && <Check size={15} />}</span>
@@ -238,7 +292,9 @@ function EventScreen({ playSound }: { playSound: (id: SfxId) => void }) {
     </div>
     {event.detail && <details className="event-details"><summary><Eye size={16} />查看这笔账的具体口径</summary><p>{event.detail}</p></details>}
     {Object.keys(branch.inherited).length > 0 && <button className="button secondary full fastforward-inline" title="当前未确认的修改不会保存" onClick={() => { playSound('move'); gameStore.fastForward() }}><FastForward size={18} />沿用后续选择并快进</button>}
-    <button className="button primary large full event-confirm" disabled={confirmDisabled} onClick={confirm}>{actionLabel}<ChevronRight size={20} /></button>
+    {selectedPurchase
+      ? <HoldToConfirm label={actionLabel} disabled={confirmDisabled} duration={850} onComplete={confirm} className="event-confirm" />
+      : <button className="button primary large full event-confirm" disabled={confirmDisabled} onClick={confirm}>{actionLabel}<ChevronRight size={20} /></button>}
     <p className="key-hint">上面选择，下面确认 · 选择后仍可回溯</p>
   </div>
 }
@@ -284,7 +340,10 @@ function FeedbackScreen({ playSound }: { playSound: (id: SfxId) => void }) {
 function ProductDetailScreen({ playSound }: { playSound: (id: SfxId) => void }) {
   const snapshot = gameStore.getSnapshot()
   const event = EVENT_MAP.get(snapshot.detailEventId!)!
-  const detail = PRODUCT_DETAILS[event.scene]!
+  const baseDetail = PRODUCT_DETAILS[event.scene]!
+  const detail = event.food
+    ? { ...baseDetail, merchant: event.food.merchant, delivery: event.food.delivery, stock: event.food.stock, orderAction: `下单来一份${event.food.name}` }
+    : baseDetail
   const branch = gameStore.getActiveBranch()!
   const disabled = getBalance(branch) < detail.price
   const order = (): void => {
@@ -302,6 +361,7 @@ function ProductDetailScreen({ playSound }: { playSound: (id: SfxId) => void }) 
     <button className="back-button" onClick={() => gameStore.closeProductDetail()}><ArrowLeft size={18} />返回本局</button>
     <span className="eyebrow">推广 · 模拟商品详情</span>
     <h1>{event.title}</h1>
+    {event.food && <div className="desire-tags">{event.food.tags.map((tag) => <span key={tag}><Sparkles size={13} />{tag}</span>)}</div>}
     <div className="product-shop-card">
       <div className="shop-name"><ShoppingBag size={20} /><strong>{detail.merchant}</strong><span>已关注</span></div>
       <div className="detail-price"><strong>¥{detail.price}</strong><del>¥{detail.originalPrice}</del><span>{detail.promotion}</span></div>
@@ -309,13 +369,18 @@ function ProductDetailScreen({ playSound }: { playSound: (id: SfxId) => void }) 
       <div className="detail-service"><span><Clock3 size={17} />{detail.delivery}</span><span><ShieldCheck size={17} />{detail.service}</span></div>
       <p>商品、店铺、库存和订单均为模拟演示，不发生真实支付；下单只影响当前游戏分支。</p>
     </div>
-    <button className="button primary large full" disabled={disabled} onClick={order}>{disabled ? '暂时无法下单' : detail.orderAction}<ChevronRight size={20} /></button>
+    <HoldToConfirm label={disabled ? '暂时无法下单' : detail.orderAction} disabled={disabled} duration={800} onComplete={order} className="order-button" />
   </div>
 }
 
 function PurchaseBattleScreen({ playSound }: { playSound: (id: SfxId) => void }) {
   const event = EVENT_MAP.get(gameStore.getSnapshot().detailEventId!)!
-  const copy = BATTLE_COPY[event.scene]!
+  const copy = event.food
+    ? {
+      father: `手先停一下！${event.food.name}听起来就香，可“只要 20 元”也不是免单理由。今天这份快乐，到底是你真想吃，还是被香味牵着走？`,
+      friend: `${event.food.tags.join('，')}，画面都出来了。忙成这样，认真吃点好的不过分。想清楚就吃，我站你这边。`,
+    }
+    : BATTLE_COPY[event.scene]!
   const buyOption = event.options.find((option) => option.id === 'buy')!
   const [showFriend, setShowFriend] = useState(false)
   const [reason, setReason] = useState<string | null>(null)
@@ -333,7 +398,7 @@ function PurchaseBattleScreen({ playSound }: { playSound: (id: SfxId) => void })
       {showFriend && <CharacterDialogue role="热心闺蜜" text={copy.friend} queue />}
     </div>
     <div className="reason-picker"><strong>你买它，是因为什么？</strong><div>{reasons.map((item) => <button key={item} data-reason={item} aria-pressed={reason === item} className={reason === item ? 'selected' : ''} onClick={() => { setReason(item); playSound('ui') }}>{item}</button>)}</div></div>
-    <button className="button primary large full battle-confirm" disabled={!reason || !showFriend} onClick={() => { navigator.vibrate?.(35); playSound('win'); gameStore.choose(event.id, 'buy', reason!) }}>{reason ? `就选“${reason}”，` : '先选一个理由'}{buyOption.actionLabel}</button>
+    <HoldToConfirm label={`${reason ? `就选“${reason}”，` : '先选一个理由'}${buyOption.actionLabel}`} disabled={!reason || !showFriend} duration={1200} onComplete={() => { navigator.vibrate?.(35); playSound('win'); gameStore.choose(event.id, 'buy', reason!) }} className="battle-confirm" />
     <button className="button ghost full" onClick={() => gameStore.closeBattle()}>先不买，返回上一步</button>
   </div>
 }

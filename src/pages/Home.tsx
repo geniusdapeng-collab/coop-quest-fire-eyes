@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { ChevronRight as ChevronRightIcon, Download, Pause, Play, Save, Volume2, VolumeX, X } from 'lucide-react'
 import { startGame, stopGame } from '@/game/boot'
+import type { CoopScene } from '@/game/scene'
 import { AudioSystem, type SfxId } from '@/game/audio'
 import { characterSpeech } from '@/game/speech'
 import { gameStore } from '@/game/store'
-import { EVENT_MAP, PRODUCT_MEDIA } from '@/game/content'
+import { EVENT_MAP, productMediaFor } from '@/game/content'
 import type { EventDef } from '@/game/types'
 import { EventCharacterOverlay, GameScreen } from './GameScreens'
 
@@ -21,6 +22,7 @@ export default function Home() {
   const [confirmNew, setConfirmNew] = useState(false)
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
   const [sceneError, setSceneError] = useState(false)
+  const [sceneApi, setSceneApi] = useState<CoopScene | null>(null)
   const [showSplash, setShowSplash] = useState(true)
 
   useEffect(() => {
@@ -31,7 +33,7 @@ export default function Home() {
     const canvas = canvasRef.current
     if (canvas) {
       try {
-        startGame(canvas)
+        setSceneApi(startGame(canvas))
       } catch {
         setSceneError(true)
         window.__GAME_READY__ = true
@@ -39,6 +41,7 @@ export default function Home() {
     }
     return () => {
       stopGame()
+      setSceneApi(null)
       audio.dispose()
       characterSpeech.cancel()
       audioRef.current = null
@@ -73,13 +76,17 @@ export default function Home() {
     const mood = crashing ? 'crash' as const : celebrating ? 'celebrate' as const : tension ? 'tension' as const : 'calm' as const
     audioRef.current?.setMood(mood)
     window.__coopMusicMood = mood
+    window.__coopAudioState = () => audioRef.current?.getMusicState() ?? { mood, state: 'stopped', src: '', volume: 0 }
   }, [snapshot])
 
   const playSound = (id: SfxId): void => {
     audioRef.current?.startMusic()
     audioRef.current?.sfx(id)
   }
-  const beginAudio = (): void => audioRef.current?.startMusic()
+  const beginAudio = (): void => {
+    audioRef.current?.startMusic()
+    window.__coopAudioState = () => audioRef.current?.getMusicState() ?? { mood: 'calm', state: 'stopped', src: '', volume: 0 }
+  }
 
   const onNew = (): void => {
     beginAudio()
@@ -126,7 +133,7 @@ export default function Home() {
     const lastOptional = [...active.records].reverse().find((record) => record.kind === 'optional')
     visualEvent = lastOptional ? EVENT_MAP.get(lastOptional.eventId) ?? null : null
   }
-  const media = visualEvent?.kind === 'optional' ? PRODUCT_MEDIA[visualEvent.scene] : undefined
+  const media = visualEvent?.kind === 'optional' ? productMediaFor(visualEvent) : undefined
   const displaySnapshot = snapshot.screen === 'paused' ? { ...snapshot, screen: snapshot.resumeScreen } : snapshot
   const inGame = !['title', 'onboarding'].includes(snapshot.screen)
 
@@ -148,6 +155,7 @@ export default function Home() {
         <div className="scene-caption"><span className="live-dot" />{snapshot.screen === 'title' ? '一只愿望小鸡，等你开局' : active ? `平行世界 · 第 ${active.number} 局` : '2026 年 12 月 · 演示账期'}</div>
         <div className="scene-stamp">PARALLEL<br />DECEMBER</div>
       </section>
+      {media && active?.ending !== 'crash' && sceneApi && !sceneError && <HeroHotspot scene={sceneApi} playSound={playSound} />}
       <section className="control-pane"><GameScreen snapshot={displaySnapshot} onNew={onNew} playSound={playSound} /></section>
     </main>
 
@@ -179,6 +187,54 @@ export default function Home() {
       </div>
     </section>}
   </div>
+}
+
+function HeroHotspot({ scene, playSound }: { scene: CoopScene; playSound: (id: SfxId) => void }) {
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const drag = useRef({ active: false, startX: 0, startY: 0, startedAt: 0, pointerId: 0 })
+  useEffect(() => {
+    scene.attachHeroHotspot(buttonRef.current)
+    return () => scene.attachHeroHotspot(null)
+  }, [scene])
+  return <button
+    ref={buttonRef}
+    type="button"
+    className="hero-hotspot"
+    aria-label="拖动小鸡到新的位置，点按让它叫"
+    onPointerDown={(event) => {
+      event.preventDefault()
+      event.currentTarget.setPointerCapture(event.pointerId)
+      drag.current = { active: true, startX: event.clientX, startY: event.clientY, startedAt: performance.now(), pointerId: event.pointerId }
+    }}
+    onPointerMove={(event) => {
+      if (!drag.current.active) return
+      event.preventDefault()
+      scene.dragHero(event.clientX, event.clientY)
+    }}
+    onPointerUp={(event) => {
+      if (!drag.current.active) return
+      event.preventDefault()
+      event.currentTarget.releasePointerCapture(event.pointerId)
+      const distance = Math.hypot(event.clientX - drag.current.startX, event.clientY - drag.current.startY)
+      const duration = performance.now() - drag.current.startedAt
+      drag.current.active = false
+      if (distance < 12 && duration < 650) {
+        scene.tapHero()
+        playSound('quack')
+      }
+    }}
+    onPointerCancel={() => { drag.current.active = false }}
+    onClick={(event) => event.preventDefault()}
+    onKeyDown={(event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        scene.tapHero()
+        playSound('quack')
+      }
+    }}
+  >
+    <span className="sr-only">小鸡可拖动</span>
+  </button>
 }
 
 function SparkleMark() {

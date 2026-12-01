@@ -55,15 +55,26 @@ async function state(page) {
   return page.evaluate(() => window.__coopDebug())
 }
 
+async function holdConfirm(page, selector, duration = 1300) {
+  const button = page.locator(selector).first()
+  const box = await button.boundingBox()
+  assert.ok(box)
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(duration)
+  await page.mouse.up()
+}
+
 async function chooseOption(page, index) {
   const option = page.locator('.option-card').nth(index)
   await option.click()
   assert.equal(await option.getAttribute('aria-checked'), 'true')
-  await page.locator('.event-confirm').click()
+  if (await page.locator('.event-screen > .hold-confirm').count()) await holdConfirm(page, '.event-screen > .hold-confirm', 900)
+  else await page.locator('.event-confirm').click()
   if ((await state(page)).screen === 'battle') {
     await page.locator('[data-reason="确实有用"]').click()
     await page.waitForFunction(() => !document.querySelector('.battle-confirm')?.disabled)
-    await page.locator('.battle-confirm').click()
+    await holdConfirm(page, '.battle-confirm', 1300)
   }
 }
 
@@ -135,6 +146,7 @@ try {
   assert.equal(active.records.at(-1).after, 1360)
   assert.equal(active.ending, 'double')
   assert.equal(await page.evaluate(() => window.__coopMusicMood), 'celebrate')
+  assert.ok((await page.evaluate(() => window.__coopAudioState())).src.includes('bgm-victory.mp3'))
   assert.equal(await page.locator('.victory-medal').count(), 1)
   await shot(page, 'accept-06-double.png')
   console.log('ROUTE A OK', active.records.at(-1).after, active.ending)
