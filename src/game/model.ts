@@ -171,6 +171,12 @@ export function getComparePair(branches: Branch[], activeBranchId: string | null
   return other ? [active, other] : null
 }
 
+export function needsPurchaseBattle(event: EventDef): boolean {
+  if (event.kind !== 'optional') return false
+  if (event.scene !== 'upgrade') return true
+  return [2, 9, 18, 30].includes(event.day)
+}
+
 export function routeOption(route: 'A' | 'B' | 'C' | 'H', event: EventDef): string {
   if (event.kind === 'fixed') return 'pay'
   if (route === 'C') return event.id === 'coat-20' ? 'skip' : 'skip'

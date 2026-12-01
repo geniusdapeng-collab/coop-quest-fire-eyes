@@ -9,6 +9,8 @@ export type Screen =
   | 'rewind'
   | 'compare'
   | 'decision'
+  | 'product-detail'
+  | 'battle'
   | 'paused'
 
 export type EventKind = 'fixed' | 'optional'
@@ -128,6 +130,8 @@ export interface GameSnapshot {
   cards: DecisionCard[]
   feedback: FeedbackState | null
   cardDraftEventId: string | null
+  detailEventId: string | null
+  battleReturn: 'event' | 'product-detail'
   notice: string | null
 }
 

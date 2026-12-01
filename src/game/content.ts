@@ -45,7 +45,7 @@ export const EVENTS: EventDef[] = ([
         role: '唠叨丈母娘',
       },
       {
-        id: 'skip', label: '这次先吃原套餐', description: '不升级，本次不新增支出。', amount: 0,
+        id: 'skip', label: '这次先吃原套餐', description: '不升级，本次不新增支出。', amount: 0, actionLabel: '这餐先吃原套餐',
         feedback: '原套餐也能吃好。这次只是没有多付 20 元，不记成你赚了 20 元。',
         role: '节俭老丈人',
       },
@@ -55,13 +55,13 @@ export const EVENTS: EventDef[] = ([
     id: 'life-03', day: 3, time: '18:00', title: '第一周吃饭与通勤', shortTitle: '基础生活 350 元',
     trigger: '这一周的吃饭和通勤预算到期，先照顾基本生活。', kind: 'fixed', scene: 'fixed',
     detail: '本期的 350 元由日常吃饭 260 元与通勤 90 元构成。',
-    options: fixedOptions.map((option) => ({ ...option, amount: -350 })),
+    options: fixedOptions.map((option) => ({ ...option, amount: -350, actionLabel: '把第一周生活安排好' })),
   },
   {
     id: 'rent-05', day: 5, time: '10:00', title: '房租日', shortTitle: '房租 2,400 元',
     trigger: '本月房租到期。无论其他选择怎样，这个日期都先摆在这里。', kind: 'fixed', scene: 'rent',
     detail: '固定房租 2,400 元，无滞纳金、押金或其他额外费用。',
-    options: fixedOptions.map((option) => ({ ...option, amount: -2400 })),
+    options: fixedOptions.map((option) => ({ ...option, amount: -2400, actionLabel: '先把家安顿好' })),
   },
   {
     id: 'stand-06', day: 6, time: '20:00', title: '140 元，解放双手', shortTitle: '手机支架 140 元',
@@ -74,7 +74,7 @@ export const EVENTS: EventDef[] = ([
         role: '节俭老丈人',
       },
       {
-        id: 'skip', label: '先继续手持', description: '暂不升级，本次不新增支出。', amount: 0,
+        id: 'skip', label: '先继续手持', description: '暂不升级，本次不新增支出。', amount: 0, actionLabel: '这次先手持继续',
         feedback: '这笔钱留下了，使用不便也留下了。合不合适，月底由你自己回看。',
         role: '唠叨丈母娘',
       },
@@ -84,7 +84,7 @@ export const EVENTS: EventDef[] = ([
     id: 'life-10', day: 10, time: '18:00', title: '第二周吃饭与通勤', shortTitle: '基础生活 400 元',
     trigger: '第二周基本生活预算到期。演出购票将在今天 20:00 截止。', kind: 'fixed', scene: 'fixed',
     detail: '本期的 400 元由日常吃饭 300 元与通勤 100 元构成。',
-    options: fixedOptions.map((option) => ({ ...option, amount: -400 })),
+    options: fixedOptions.map((option) => ({ ...option, amount: -400, actionLabel: '把第二周生活安排好' })),
   },
   {
     id: 'concert-10', day: 10, time: '20:00', title: '480 元，去现场热爱', shortTitle: '演出票 480 元',
@@ -97,7 +97,7 @@ export const EVENTS: EventDef[] = ([
         role: '唠叨丈母娘',
       },
       {
-        id: 'skip', label: '这次先不去现场', description: '把这次约定留在故事里，等待下一次现场。', amount: 0,
+        id: 'skip', label: '这次先不去现场', description: '把这次约定留在故事里，等待下一次现场。', amount: 0, actionLabel: '这场演出先错过',
         feedback: '480 元留下了，演出也会错过。我不替你判输赢，月底再看这个取舍合不合适。',
         role: '节俭老丈人',
       },
@@ -114,7 +114,7 @@ export const EVENTS: EventDef[] = ([
         role: '唠叨丈母娘',
       },
       {
-        id: 'skip', label: '先整理好现有空间', description: '使用已有收纳箱，不新增支出。', amount: 0,
+        id: 'skip', label: '先整理好现有空间', description: '使用已有收纳箱，不新增支出。', amount: 0, actionLabel: '先整理现有空间',
         feedback: '家里那只还能用，这次不凑也说得通。只记选择，不给你发“节俭牌坊”。',
         role: '节俭老丈人',
       },
@@ -124,7 +124,7 @@ export const EVENTS: EventDef[] = ([
     id: 'life-17', day: 17, time: '18:00', title: '第三周吃饭与通勤', shortTitle: '基础生活 350 元',
     trigger: '第三周基本生活预算到期，先把日常所需留出来。', kind: 'fixed', scene: 'fixed',
     detail: '本期的 350 元由日常吃饭 250 元与通勤 100 元构成。',
-    options: fixedOptions.map((option) => ({ ...option, amount: -350 })),
+    options: fixedOptions.map((option) => ({ ...option, amount: -350, actionLabel: '把第三周生活安排好' })),
   },
   {
     id: 'coat-20', day: 20, time: '20:00', title: '900 元，穿上这份心动', shortTitle: '外套 900 元',
@@ -137,12 +137,12 @@ export const EVENTS: EventDef[] = ([
         role: '节俭老丈人',
       },
       {
-        id: 'wait', label: '再想想，明天 20:00 决定', description: '今天不扣款，保留一次冷静回访。', amount: 0,
+        id: 'wait', label: '再想想，明天 20:00 决定', description: '今天不扣款，保留一次冷静回访。', amount: 0, actionLabel: '把心动留到明天',
         feedback: '等一天不等于省下 900 元。明天 20:00 还要自己做一次决定。',
         role: '节俭老丈人',
       },
       {
-        id: 'skip', label: '把外套放回去', description: '这次先不穿它，把心动留给下一次相遇。', amount: 0,
+        id: 'skip', label: '把外套放回去', description: '这次先不穿它，把心动留给下一次相遇。', amount: 0, actionLabel: '这次先放下外套',
         feedback: '外套放回去了，900 元留在这个月。下个月若还喜欢，也允许重新选择。',
         role: '唠叨丈母娘',
       },
@@ -160,7 +160,7 @@ export const EVENTS: EventDef[] = ([
         role: '节俭老丈人',
       },
       {
-        id: 'skip', label: '这次先放下外套', description: '继续看海的故事，让心动停在今天。', amount: 0,
+        id: 'skip', label: '这次先放下外套', description: '继续看海的故事，让心动停在今天。', amount: 0, actionLabel: '把心动留给看海',
         feedback: '这次你把 900 元留给了看海。不是外套不好，是你选了更想先完成的事。',
         role: '唠叨丈母娘',
       },
@@ -170,7 +170,7 @@ export const EVENTS: EventDef[] = ([
     id: 'life-24', day: 24, time: '18:00', title: '第四周吃饭与通勤', shortTitle: '基础生活 400 元',
     trigger: '最后一笔基础生活预算到期。付完这一笔，固定义务就全部覆盖。', kind: 'fixed', scene: 'fixed',
     detail: '本期的 400 元由日常吃饭 300 元与通勤 100 元构成。',
-    options: fixedOptions.map((option) => ({ ...option, amount: -400 })),
+    options: fixedOptions.map((option) => ({ ...option, amount: -400, actionLabel: '接住最后一周生活' })),
   },
   {
     id: 'cup-26', day: 26, time: '20:00', title: '140 元，把温暖带出门', shortTitle: '保温杯 140 元',
@@ -183,7 +183,7 @@ export const EVENTS: EventDef[] = ([
         role: '唠叨丈母娘',
       },
       {
-        id: 'skip', label: '先用好现在的杯子', description: '本次不支付 140 元。', amount: 0,
+        id: 'skip', label: '先用好现在的杯子', description: '本次不支付 140 元。', amount: 0, actionLabel: '先用好现在的杯子',
         feedback: '现在的杯子还能用，这次就不添新的。没有现实省钱奖章，只有一笔清楚的选择。',
         role: '节俭老丈人',
       },
@@ -193,13 +193,42 @@ export const EVENTS: EventDef[] = ([
 
 export const EVENT_MAP = new Map(EVENTS.map((event) => [event.id, event]))
 
-export const PRODUCT_MEDIA: Partial<Record<SceneKind, { src: string; alt: string; url: string }>> = {
-  upgrade: { src: '/products/upgrade.webp', alt: '暖光下热气腾腾的升级套餐', url: 'https://www.meituan.com/' },
-  stand: { src: '/products/stand.webp', alt: '木桌上的精致手机支架与视频通话', url: 'https://search.jd.com/Search?keyword=%E6%89%8B%E6%9C%BA%E6%94%AF%E6%9E%B6' },
-  concert: { src: '/products/concert.webp', alt: '现场灯光与金色纸屑中的演出票', url: 'https://www.damai.cn/' },
-  storage: { src: '/products/storage.webp', alt: '阳光房间里整齐摆放的收纳盒', url: 'https://search.jd.com/Search?keyword=%E6%94%B6%E7%BA%B3%E7%AE%B1' },
-  coat: { src: '/products/coat.webp', alt: '精品店暖光中的驼色冬季外套', url: 'https://search.jd.com/Search?keyword=%E5%86%AC%E5%AD%A3%E5%A4%96%E5%A5%97' },
-  cup: { src: '/products/cup.webp', alt: '冬日窗边带有热气的绿色保温杯', url: 'https://search.jd.com/Search?keyword=%E4%BF%9D%E6%B8%A9%E6%9D%AF' },
+export const PRODUCT_MEDIA: Partial<Record<SceneKind, { src: string; alt: string }>> = {
+  upgrade: { src: '/products/upgrade.webp', alt: '暖光下热气腾腾的升级套餐' },
+  stand: { src: '/products/stand.webp', alt: '木桌上的精致手机支架与视频通话' },
+  concert: { src: '/products/concert.webp', alt: '现场灯光与金色纸屑中的演出票' },
+  storage: { src: '/products/storage.webp', alt: '阳光房间里整齐摆放的收纳盒' },
+  coat: { src: '/products/coat.webp', alt: '精品店暖光中的驼色冬季外套' },
+  cup: { src: '/products/cup.webp', alt: '冬日窗边带有热气的绿色保温杯' },
+}
+
+export const PRODUCT_DETAILS: Partial<Record<SceneKind, {
+  merchant: string
+  price: number
+  originalPrice: number
+  rating: string
+  sales: string
+  promotion: string
+  delivery: string
+  stock: string
+  service: string
+  orderAction: string
+}>> = {
+  upgrade: { merchant: '巷口热气食堂', price: 20, originalPrice: 26, rating: '4.9', sales: '月售 1,286 份', promotion: '今日升级立减 6 元', delivery: '下单后 8 分钟出餐', stock: '当前时段可点', service: '热食准时保', orderAction: '下单升级这份快乐' },
+  stand: { merchant: '稳稳数码生活馆', price: 140, originalPrice: 169, rating: '4.9', sales: '已售 836 件', promotion: '桌面焕新立减 29 元', delivery: '12 月 8 日送达', stock: '现货 23 件', service: '七天无忧试用', orderAction: '下单，马上解放双手' },
+  concert: { merchant: '现场星球票务', price: 480, originalPrice: 580, rating: '4.8', sales: '本场已预约 3,216 人', promotion: '好友同行减 100 元', delivery: '12 月 11 日 20:00 前出票', stock: '连座余量充足', service: '入场保障与异常退改', orderAction: '下单锁定现场席位' },
+  storage: { merchant: '有序收纳研究所', price: 140, originalPrice: 169, rating: '4.9', sales: '已售 2,064 件', promotion: '满减凑单再省 29 元', delivery: '12 月 18 日送达', stock: '现货 41 件', service: '破损包换新', orderAction: '下单带走整洁空间' },
+  coat: { merchant: '冬岛衣橱', price: 900, originalPrice: 1299, rating: '4.8', sales: '本季已售 619 件', promotion: '冬季心动款立减 399 元', delivery: '12 月 23 日送达', stock: '当前尺码余 7 件', service: '尺码不合可换', orderAction: '下单穿上这份心动' },
+  cup: { merchant: '暖行器物社', price: 140, originalPrice: 199, rating: '4.9', sales: '已售 1,508 件', promotion: '冬日温暖立减 59 元', delivery: '12 月 29 日送达', stock: '森林绿余 18 件', service: '保温不佳可换', orderAction: '下单把温暖带出门' },
+}
+
+export const BATTLE_COPY: Partial<Record<SceneKind, { father: string; friend: string }>> = {
+  upgrade: { father: '手先停一下！你是真想吃，还是被“只要 20 元”拿捏了？一天一点小奖励，月底可别跟我说不记得。', friend: '别被他吓得连饭都不敢升级。忙了这么久，20 元买一口热乎开心也很正当。知道自己在奖励自己，就痛快选。' },
+  stand: { father: '140 元！旧支架是坏了，可“凑单”不是购买理由。说得出用途就买，说不出就先放下。', friend: '视频不晃、下厨也不用一手拿手机，这是真实方便。需要就买，实用和开心又不是对立面。' },
+  concert: { father: '480 元不是小数目！你要是只为跟着别人起哄，我第一个反对。可若这真是你的心愿，就别拿“省钱”骗自己。', friend: '这是和朋友约好的现场，不是一张孤零零的票。你愿意把热爱写进这个月，我就支持你去。' },
+  storage: { father: '家里明明还有收纳箱！满减最会让人觉得“不买就亏”。先想清楚，是空间需要，还是满减在催你。', friend: '多一只备用不是罪，能让房间更清爽也挺好。你买的是整理后的轻松，不是那只盒子本身。' },
+  coat: { father: '900 元！黄鼠狼一喊限时，你就准备付款？先告诉我，它是真适合你的冬天，还是倒计时让你心跳加速。', friend: '可你已经喜欢它很久了。外套不是一次性快乐，通勤旅行都能穿。认真喜欢的东西，可以认真拥有。' },
+  cup: { father: '现在的杯子不是还能用吗？别被“冬天该有一个”这句话带着跑。要换可以，先说清新杯到底让你更方便在哪里。', friend: '出门还能喝到热的，是很具体的幸福。新杯子如果让你更愿意照顾自己，那这份温暖就值得。' },
 }
 
 export const FUTURE_BASIC_LIFE = [

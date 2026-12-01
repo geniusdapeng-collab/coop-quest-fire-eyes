@@ -317,6 +317,25 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
   let sceneKind: SceneKind = 'home'
   let immersiveMode = false
   const targetBackground = new THREE.Color(0xDDEBE4)
+  const heroRaycaster = new THREE.Raycaster()
+  const heroNdc = new THREE.Vector2()
+  const heroPoint = new THREE.Vector3()
+
+  const positionHero = (): void => {
+    if (!immersiveMode) {
+      world.position.set(0, 0, 0)
+      return
+    }
+    const narrow = canvas.clientWidth < 600
+    const x = crashActive ? 0.06 : narrow ? 0.64 : 0.6
+    const y = crashActive ? -0.42 : -0.46
+    heroNdc.set(x, y)
+    heroRaycaster.setFromCamera(heroNdc, camera)
+    const ray = heroRaycaster.ray
+    const distance = (0.14 - ray.origin.y) / ray.direction.y
+    const point = ray.at(distance, heroPoint)
+    world.position.set(point.x - 0.75, 0, point.z - 1.25)
+  }
 
   const sync = (): void => {
     const snapshot = gameStore.getSnapshot()
@@ -335,7 +354,7 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
     }
     let nextKind: SceneKind = 'home'
     const currentEvent = gameStore.getNextEvent()
-    if (snapshot.screen === 'event' && currentEvent) nextKind = currentEvent.scene
+    if (['event', 'product-detail', 'battle'].includes(snapshot.screen) && currentEvent) nextKind = currentEvent.scene
     if (snapshot.screen === 'feedback' && snapshot.feedback) {
       nextKind = EVENT_MAP.get(snapshot.feedback.eventId)?.scene ?? 'home'
     }
@@ -355,6 +374,7 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
     immersiveMode = Boolean(
       (snapshot.screen === 'event' && currentEvent?.kind === 'optional')
       || (snapshot.screen === 'feedback' && feedbackEvent?.kind === 'optional')
+      || (['product-detail', 'battle'].includes(snapshot.screen) && currentEvent?.kind === 'optional')
       || (branch?.ending === 'crash' && snapshot.screen === 'settlement'),
     )
     environment.visible = !immersiveMode
@@ -424,6 +444,10 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
           const celebrationJump = celebrating
             ? Math.abs(Math.sin((1.45 - celebrationTime) * Math.PI * 3.1)) * 0.42 * Math.min(1, celebrationTime * 2)
             : 0
+          const roamX = immersiveMode ? Math.sin(elapsed * 0.55) * 0.34 : 0
+          const roamZ = immersiveMode ? Math.cos(elapsed * 0.42) * 0.24 : 0
+          chicken.position.x = 0.75 + roamX
+          chicken.position.z = 1.25 + roamZ
           chicken.position.y = 0.14 + Math.sin(elapsed * 2.2) * 0.045 + Math.sin(pulse * Math.PI) * 0.18 + celebrationJump
           chicken.rotation.z = Math.sin(elapsed * 1.35) * 0.035 + (celebrating ? Math.sin(elapsed * 16) * 0.09 : 0)
           wingLeft.rotation.z = celebrating ? -0.25 - Math.abs(Math.sin(elapsed * 24)) * 0.95 : 0
@@ -438,7 +462,7 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
           }
           nest.rotation.y = Math.sin(elapsed * 0.55) * 0.05
           weasel.rotation.z = Math.sin(elapsed * 3.2) * 0.04
-          world.rotation.y = -0.18 + Math.sin(elapsed * 0.22) * 0.025
+          world.rotation.y = immersiveMode ? 0 : -0.18 + Math.sin(elapsed * 0.22) * 0.025
           dust.rotation.y += dt * 0.018
         } else {
           celebrationTime = 0
@@ -451,6 +475,7 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
       const targetZoom = crashActive ? 0.92 : celebrationTime > 0 ? 1.09 : 1
       camera.zoom = reducedMotion ? targetZoom : camera.zoom + (targetZoom - camera.zoom) * 0.08
       camera.updateProjectionMatrix()
+      positionHero()
       if (confetti.visible) {
         for (let i = 0; i < 48; i++) {
           const base = i * 3

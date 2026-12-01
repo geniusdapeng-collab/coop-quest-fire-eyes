@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import {
   ArrowLeft, CalendarDays, Check, ChevronRight, CircleAlert, Clock3,
-  Eye, FastForward, GitCompareArrows, Heart, History, Leaf, ExternalLink,
-  ListChecks, NotebookPen, Play, RotateCcw,
+  Eye, FastForward, GitCompareArrows, Heart, History, Leaf,
+  ListChecks, Medal, NotebookPen, Play, RotateCcw,
   Save, ShieldCheck, ShoppingBag, Sparkles, Ticket, Trash2,
   Waves, X,
 } from 'lucide-react'
-import { ENDINGS, EVENT_MAP, MONTH, PRODUCT_MEDIA, eventDate, shortDate } from '@/game/content'
-import { getBalance, getCurrentDay, getOptionalRecords, getPurchaseStreak, getSummary } from '@/game/model'
+import { BATTLE_COPY, ENDINGS, EVENT_MAP, MONTH, PRODUCT_DETAILS, PRODUCT_MEDIA, eventDate, shortDate } from '@/game/content'
+import { getBalance, getCurrentDay, getOptionalRecords, getPurchaseStreak, getSummary, needsPurchaseBattle } from '@/game/model'
 import { gameStore } from '@/game/store'
+import { characterSpeech } from '@/game/speech'
 import type { SfxId } from '@/game/audio'
 import type { Branch, DecisionCard, GameSnapshot } from '@/game/types'
 
@@ -21,8 +22,21 @@ function Amount({ value, signed = false }: { value: number; signed?: boolean }) 
   return <span className={value > 0 ? 'money positive' : value < 0 ? 'money negative' : 'money'}>{text} 元</span>
 }
 
-function CharacterAvatar({ role }: { role: '节俭老丈人' | '唠叨丈母娘' | '发薪月旁白' }) {
+type DialogueRole = '节俭老丈人' | '唠叨丈母娘' | '发薪月旁白' | '热心闺蜜'
+
+function CharacterAvatar({ role }: { role: DialogueRole }) {
   if (role === '发薪月旁白') return <span className="narrator-avatar"><Sparkles size={30} /></span>
+  if (role === '热心闺蜜') return <svg className="character-svg" viewBox="0 0 88 88" role="img" aria-label="热心闺蜜">
+    <circle cx="44" cy="44" r="42" fill="#F4E4C4" />
+    <path d="M16 82c3-20 15-27 28-27s25 7 28 27" fill="#E7A43C" />
+    <circle cx="44" cy="39" r="21" fill="#F3C9A7" />
+    <path d="M22 43c-5-22 6-33 23-33 15 0 25 11 23 28 9 3 11 11 7 19-3 7-9 8-12 5 5-10 1-20-3-27-9 8-22 11-33 8l-3 15Z" fill="#3F3834" />
+    <circle cx="35" cy="42" r="2.2" fill="#3F3834" /><circle cx="53" cy="42" r="2.2" fill="#3F3834" />
+    <path d="M31 35c3-2 6-2 9 0m6 0c3-2 6-2 9 0" fill="none" stroke="#3F3834" strokeWidth="2" strokeLinecap="round" />
+    <path d="M36 52c5 7 12 7 17 0" fill="#F8F4E8" stroke="#B95D55" strokeWidth="2" strokeLinejoin="round" />
+    <path d="M28 64c8 7 22 8 31 0" fill="none" stroke="#F8F4E8" strokeWidth="3" />
+    <path d="M61 62l8-8m-2 12 8-8" stroke="#E76F51" strokeWidth="3" strokeLinecap="round" />
+  </svg>
   const father = role === '节俭老丈人'
   return <svg className="character-svg" viewBox="0 0 88 88" role="img" aria-label={role}>
     <circle cx="44" cy="44" r="42" fill={father ? '#F4E8BC' : '#F8D9CF'} />
@@ -66,8 +80,13 @@ function TypewriterText({ text }: { text: string }) {
   return <><span className="sr-only">{text}</span><span aria-hidden="true">{text.slice(0, count)}{count < text.length && <i className="type-cursor" />}</span></>
 }
 
-function CharacterDialogue({ role, text }: { role: '节俭老丈人' | '唠叨丈母娘' | '发薪月旁白'; text: string }) {
-  return <div className={`character-dialogue ${role === '节俭老丈人' ? 'father' : 'mother'}`}>
+function CharacterDialogue({ role, text, queue = false }: { role: DialogueRole; text: string; queue?: boolean }) {
+  const mood = role === '节俭老丈人' ? 'stern' : role === '热心闺蜜' ? 'soft' : role === '唠叨丈母娘'
+    ? (gameStore.getSnapshot().screen === 'settlement' ? 'sharp' : 'happy') : 'neutral'
+  useEffect(() => {
+    characterSpeech.speak(text, role, mood, queue)
+  }, [text, role, mood, queue])
+  return <div className={`character-dialogue ${role === '节俭老丈人' ? 'father' : role === '热心闺蜜' ? 'friend' : 'mother'}`}>
     <div className="character-avatar"><CharacterAvatar role={role} /></div>
     <div className="dialogue-bubble"><strong>{role}</strong><p><TypewriterText text={text} /></p></div>
   </div>
@@ -171,7 +190,7 @@ function MapScreen({ playSound }: { playSound: (id: SfxId) => void }) {
       <span className="eyebrow">下一站 · {shortDate(next.day)} {next.time}</span>
       <h2>{next.title}</h2><p>{next.trigger}</p>
       <div className="next-fixed"><CalendarDays size={17} />日期到了，直接继续就好；记账在后台自动完成。</div>
-      <button className="button primary large full" onClick={() => { playSound('ui'); gameStore.goToNextEvent() }}>继续下一份快乐<ChevronRight size={19} /></button>
+      <button className="button primary large full" onClick={() => { playSound('ui'); gameStore.goToNextEvent() }}>{next.options[0].actionLabel ?? '继续下一份快乐'}<ChevronRight size={19} /></button>
       {inheritedCount > 0 && <button className="button secondary full" onClick={() => { playSound('move'); gameStore.fastForward() }}><FastForward size={18} />沿用后续选择并快进<span className="button-note">保留 {inheritedCount} 项</span></button>}
     </div> : <button className="button primary large full" onClick={() => gameStore.goToNextEvent()}>查看本月结局<ChevronRight size={19} /></button>}
     <div className="micro-stats"><span><Sparkles size={16} />已收藏 {happyCount} 个心动瞬间</span><span><RotateCcw size={16} />重开与回溯始终免费</span></div>
@@ -186,11 +205,14 @@ function EventScreen({ playSound }: { playSound: (id: SfxId) => void }) {
   const selectedOption = event.options.find((option) => option.id === selectedId) ?? event.options[0]
   const selectedPurchase = event.kind === 'optional' && selectedOption.amount < 0
   const confirmDisabled = event.kind === 'optional' && balance + selectedOption.amount < 0
-  const actionLabel = event.options.length === 1 ? '办好这件事'
-    : selectedPurchase ? selectedOption.actionLabel
-      : selectedOption.id === 'wait' ? '先想想，明天继续' : '按这个选择继续'
+  const actionLabel = selectedOption.actionLabel ?? '继续这次选择'
   const confirm = (): void => {
     if (confirmDisabled) return
+    if (selectedPurchase && needsPurchaseBattle(event)) {
+      playSound('hit')
+      gameStore.openBattle(event.id)
+      return
+    }
     if (selectedPurchase) navigator.vibrate?.(35)
     playSound(selectedPurchase ? 'win' : 'ui')
     gameStore.choose(event.id, selectedOption.id)
@@ -210,11 +232,12 @@ function EventScreen({ playSound }: { playSound: (id: SfxId) => void }) {
             <span className="selection-dot" aria-hidden="true">{selected && <Check size={15} />}</span>
             <span className="option-copy"><strong>{single ? '本期必要安排' : option.label}</strong><small>{option.description}</small>{purchase && <span className="purchase-prompt"><Sparkles size={14} />开心拿下，立即继续</span>}</span>
           </button>
-          {purchase && media && <a className="product-detail" href={media.url} target="_blank" rel="sponsored noopener noreferrer" aria-label={`${media.alt}：查看推广详情，新窗口打开`} title="推广位演示；打开详情不代表购买，也不表示已有商业合作"><span>推广</span>查看详情<ExternalLink size={13} /></a>}
+          {purchase && media && <button type="button" className="product-detail" onClick={() => gameStore.openProductDetail(event.id)} aria-label={`${media.alt}：查看模拟推广详情`} title="进入模拟商品详情；不代表真实购买或商业合作"><span>推广</span>查看详情<Eye size={13} /></button>}
         </div>
       })}
     </div>
     {event.detail && <details className="event-details"><summary><Eye size={16} />查看这笔账的具体口径</summary><p>{event.detail}</p></details>}
+    {Object.keys(branch.inherited).length > 0 && <button className="button secondary full fastforward-inline" title="当前未确认的修改不会保存" onClick={() => { playSound('move'); gameStore.fastForward() }}><FastForward size={18} />沿用后续选择并快进</button>}
     <button className="button primary large full event-confirm" disabled={confirmDisabled} onClick={confirm}>{actionLabel}<ChevronRight size={20} /></button>
     <p className="key-hint">上面选择，下面确认 · 选择后仍可回溯</p>
   </div>
@@ -241,7 +264,7 @@ function FeedbackScreen({ playSound }: { playSound: (id: SfxId) => void }) {
       <div className="joy-streak"><Sparkles size={20} /><strong>{streak > 1 ? `快乐连击 × ${streak}` : '快乐图鉴 + 1'}</strong><span>{streak > 1 ? '心动连续兑现，小鸡也越来越兴奋' : '第一份快乐已经收藏'}</span></div>
       <div className="success-receipt"><span><ShoppingBag size={20} />{chosenOption?.reward ?? '本月快乐心愿'}</span><strong>快乐已到账</strong></div>
       <div className="success-note"><Sparkles size={17} />快乐已经兑现，不用看账。继续往前，看看这个月还会遇到什么。</div>
-      <button className="button primary large full" autoFocus onClick={() => { playSound(feedback.crash ? 'hit' : 'win'); gameStore.continueAfterFeedback() }}>{next ? '继续下一份快乐' : '看看快乐把我带到哪'}<ChevronRight size={19} /></button>
+      <button className="button primary large full" autoFocus onClick={() => { playSound(feedback.crash ? 'hit' : 'win'); gameStore.continueAfterFeedback() }}>{next ? (next.options[0].actionLabel ?? '继续下一份快乐') : '看看快乐把我带到哪'}<ChevronRight size={19} /></button>
       <span className="footnote">心动瞬间已收藏 · 旅程会自动保存</span>
     </div>
   }
@@ -253,8 +276,65 @@ function FeedbackScreen({ playSound }: { playSound: (id: SfxId) => void }) {
     <CharacterDialogue role={feedback.role} text={feedback.text} />
     <div className="success-receipt"><span>{fixed ? <ShieldCheck size={20} /> : <Leaf size={20} />}{fixed ? '本期必要安排' : '本月这次选择'}</span><strong>{fixed ? '已办妥' : '已记录'}</strong></div>
     <div className="success-note"><Clock3 size={17} />{next ? <>下一件事：<strong>{shortDate(next.day)} {next.time} · {next.title}</strong></> : <>这个月的所有事件已处理，可以查看结局。</>}</div>
-    <button className="button primary large full" autoFocus onClick={() => { playSound(next ? 'move' : 'win'); gameStore.continueAfterFeedback() }}>{next ? '继续下一份快乐' : '看看这个月的结局'}<ChevronRight size={19} /></button>
+    <button className="button primary large full" autoFocus onClick={() => { playSound(next ? 'move' : 'win'); gameStore.continueAfterFeedback() }}>{next ? (next.options[0].actionLabel ?? '继续下一份快乐') : '看看这个月的结局'}<ChevronRight size={19} /></button>
     <span className="footnote">事件：{eventDate(event)} · 旅程已自动保存，回溯始终可用</span>
+  </div>
+}
+
+function ProductDetailScreen({ playSound }: { playSound: (id: SfxId) => void }) {
+  const snapshot = gameStore.getSnapshot()
+  const event = EVENT_MAP.get(snapshot.detailEventId!)!
+  const detail = PRODUCT_DETAILS[event.scene]!
+  const branch = gameStore.getActiveBranch()!
+  const disabled = getBalance(branch) < detail.price
+  const order = (): void => {
+    if (disabled) return
+    if (needsPurchaseBattle(event)) {
+      playSound('hit')
+      gameStore.openBattle(event.id)
+    } else {
+      navigator.vibrate?.(35)
+      playSound('win')
+      gameStore.choose(event.id, 'buy')
+    }
+  }
+  return <div className="screen product-detail-screen">
+    <button className="back-button" onClick={() => gameStore.closeProductDetail()}><ArrowLeft size={18} />返回本局</button>
+    <span className="eyebrow">推广 · 模拟商品详情</span>
+    <h1>{event.title}</h1>
+    <div className="product-shop-card">
+      <div className="shop-name"><ShoppingBag size={20} /><strong>{detail.merchant}</strong><span>已关注</span></div>
+      <div className="detail-price"><strong>¥{detail.price}</strong><del>¥{detail.originalPrice}</del><span>{detail.promotion}</span></div>
+      <div className="detail-stats"><span>评分 <strong>{detail.rating}</strong></span><span>{detail.sales}</span><span>{detail.stock}</span></div>
+      <div className="detail-service"><span><Clock3 size={17} />{detail.delivery}</span><span><ShieldCheck size={17} />{detail.service}</span></div>
+      <p>商品、店铺、库存和订单均为模拟演示，不发生真实支付；下单只影响当前游戏分支。</p>
+    </div>
+    <button className="button primary large full" disabled={disabled} onClick={order}>{disabled ? '暂时无法下单' : detail.orderAction}<ChevronRight size={20} /></button>
+  </div>
+}
+
+function PurchaseBattleScreen({ playSound }: { playSound: (id: SfxId) => void }) {
+  const event = EVENT_MAP.get(gameStore.getSnapshot().detailEventId!)!
+  const copy = BATTLE_COPY[event.scene]!
+  const buyOption = event.options.find((option) => option.id === 'buy')!
+  const [showFriend, setShowFriend] = useState(false)
+  const [reason, setReason] = useState<string | null>(null)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShowFriend(true), 650)
+    return () => window.clearTimeout(timer)
+  }, [])
+  const reasons = ['真心喜欢', '确实有用', '就想奖励自己']
+  return <div className="screen battle-screen">
+    <span className="eyebrow">下单前 · 两种意见</span>
+    <h1>先停一下，再决定</h1>
+    <p className="battle-intro">不用服从任何一方。听完，再把你自己的理由留下。</p>
+    <div className="battle-stage">
+      <CharacterDialogue role="节俭老丈人" text={copy.father} />
+      {showFriend && <CharacterDialogue role="热心闺蜜" text={copy.friend} queue />}
+    </div>
+    <div className="reason-picker"><strong>你买它，是因为什么？</strong><div>{reasons.map((item) => <button key={item} data-reason={item} aria-pressed={reason === item} className={reason === item ? 'selected' : ''} onClick={() => { setReason(item); playSound('ui') }}>{item}</button>)}</div></div>
+    <button className="button primary large full battle-confirm" disabled={!reason || !showFriend} onClick={() => { navigator.vibrate?.(35); playSound('win'); gameStore.choose(event.id, 'buy', reason!) }}>{reason ? `就选“${reason}”，` : '先选一个理由'}{buyOption.actionLabel}</button>
+    <button className="button ghost full" onClick={() => gameStore.closeBattle()}>先不买，返回上一步</button>
   </div>
 }
 
@@ -267,6 +347,7 @@ function SettlementScreen({ playSound }: { playSound: (id: SfxId) => void }) {
   const canCompare = Boolean(gameStore.getComparePair())
   return <div className={`screen settlement-screen ending-${branch.ending}`}>
     <span className="eyebrow">{ending.eyebrow}</span>
+    {branch.ending === 'double' && <div className="victory-medal" aria-label="双心愿胜利大勋章"><span className="medal-ribbon left" /><Medal size={92} /><span className="medal-ribbon right" /><strong>双心愿胜利</strong></div>}
     <div className="ending-title"><span className="ending-icon">{deficit ? <CircleAlert size={28} /> : branch.ending === 'double' ? <Sparkles size={28} /> : <Leaf size={28} />}</span><div><h1>{ending.label}</h1><p>{ending.description}</p></div></div>
     {deficit ? <div className="deficit-box"><span>{shortDate(branch.settledDay!)} · {branch.deficitEventTitle}</span><strong>还差 {money(branch.deficitAmount)} 元</strong><small>当前模拟余额 {money(getBalance(branch))} 元，没有把余额扣成负数。</small></div> : <div className="final-balance"><span>12 月 31 日 · 最终模拟余额</span><strong>{money(summary.balance)}<small>元</small></strong><span>第 {branch.number} 局 · 已完整保存</span></div>}
     <div className="outcome-list">
@@ -434,6 +515,8 @@ export function GameScreen({ snapshot, onNew, playSound }: { snapshot: GameSnaps
     case 'rewind': return <RewindScreen playSound={playSound} />
     case 'compare': return <CompareScreen />
     case 'decision': return <DecisionScreen playSound={playSound} />
+    case 'product-detail': return <ProductDetailScreen playSound={playSound} />
+    case 'battle': return <PurchaseBattleScreen key={gameStore.getSnapshot().detailEventId} playSound={playSound} />
     default: return null
   }
 }

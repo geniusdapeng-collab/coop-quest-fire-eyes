@@ -60,10 +60,15 @@ async function chooseOption(page, index) {
   await option.click()
   assert.equal(await option.getAttribute('aria-checked'), 'true')
   await page.locator('.event-confirm').click()
+  if ((await state(page)).screen === 'battle') {
+    await page.locator('[data-reason="确实有用"]').click()
+    await page.waitForFunction(() => !document.querySelector('.battle-confirm')?.disabled)
+    await page.locator('.battle-confirm').click()
+  }
 }
 
 async function shot(page, name, fullPage = false) {
-  if (process.env.FAST === '1') return
+  if (process.env.FAST === '1' && name !== 'accept-06-double.png') return
   await page.screenshot({ path: join(SHOTS, name), fullPage })
 }
 
@@ -129,6 +134,8 @@ try {
   let active = current.branches.find((branch) => branch.id === current.activeBranchId)
   assert.equal(active.records.at(-1).after, 1360)
   assert.equal(active.ending, 'double')
+  assert.equal(await page.evaluate(() => window.__coopMusicMood), 'celebrate')
+  assert.equal(await page.locator('.victory-medal').count(), 1)
   await shot(page, 'accept-06-double.png')
   console.log('ROUTE A OK', active.records.at(-1).after, active.ending)
 
@@ -200,8 +207,7 @@ try {
   await shot(mobile.page, 'mobile-01-title.png', true)
   await mobile.page.getByRole('button', { name: '开始试玩' }).click()
   await mobile.page.getByRole('button', { name: /收下 6,000 元/ }).click()
-  await shot(mobile.page, 'mobile-02-map.png', true)
-  await mobile.page.locator('.map-screen .button.primary').click()
+  await shot(mobile.page, 'mobile-02-event.png', true)
   await shot(mobile.page, 'mobile-03-event.png', true)
   await play(mobile.page, 'A')
   const mobileState = await state(mobile.page)
@@ -226,7 +232,6 @@ try {
   const deficit = await newPage({ width: 1280, height: 800 })
   await deficit.page.getByRole('button', { name: '开始试玩' }).click()
   await deficit.page.getByRole('button', { name: /收下 6,000 元/ }).click()
-  await deficit.page.locator('.map-screen .button.primary').click()
   await chooseOption(deficit.page, 1)
   await deficit.page.locator('.feedback-screen .button.primary').click()
   await deficit.page.evaluate(() => {

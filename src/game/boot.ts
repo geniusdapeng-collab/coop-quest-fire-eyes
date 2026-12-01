@@ -1,5 +1,7 @@
 import { createCoopScene, type CoopScene, type SceneStats } from './scene'
 import { gameStore } from './store'
+import { characterSpeech, type SpeechRecord } from './speech'
+import type { MusicMood } from './audio'
 import type { GameSnapshot } from './types'
 
 declare global {
@@ -8,6 +10,8 @@ declare global {
     __coopStats?: () => SceneStats
     __coopDebug?: () => GameSnapshot
     __coopEvent?: () => string | null
+    __coopSpeech?: () => SpeechRecord[]
+    __coopMusicMood?: MusicMood
   }
 }
 
@@ -19,6 +23,7 @@ export function startGame(canvas: HTMLCanvasElement): void {
   window.__coopStats = () => session?.getStats() ?? { fps: 0, calls: 0, triangles: 0, renderer: 'not mounted' }
   window.__coopDebug = () => gameStore.getSnapshot()
   window.__coopEvent = () => gameStore.getNextEvent()?.id ?? null
+  window.__coopSpeech = () => characterSpeech.getHistory()
 }
 
 export function stopGame(): void {
@@ -27,4 +32,5 @@ export function stopGame(): void {
   delete window.__coopStats
   delete window.__coopDebug
   delete window.__coopEvent
+  delete window.__coopSpeech
 }

@@ -11,14 +11,14 @@ import type {
 const SAVE_KEY = 'chicken-month-v1'
 const VALID_SCREENS: Screen[] = [
   'title', 'onboarding', 'map', 'event', 'feedback', 'settlement',
-  'replay', 'rewind', 'compare', 'decision', 'paused',
+  'replay', 'rewind', 'compare', 'decision', 'product-detail', 'battle', 'paused',
 ]
 
 function blankSnapshot(): GameSnapshot {
   return {
     version: 1, screen: 'title', resumeScreen: 'onboarding', decisionReturn: 'title',
     activeBranchId: null, branches: [], cards: [], feedback: null,
-    cardDraftEventId: null, notice: null,
+    cardDraftEventId: null, detailEventId: null, battleReturn: 'event', notice: null,
   }
 }
 
@@ -43,7 +43,7 @@ export class GameStore {
     const saved = storage.get<unknown>(SAVE_KEY, null)
     if (isValidSnapshot(saved)) {
       const resume = saved.screen === 'title' ? saved.resumeScreen : saved.screen
-      this.state = { ...saved, screen: 'title', resumeScreen: resume, notice: null }
+      this.state = { ...saved, screen: 'title', resumeScreen: resume, detailEventId: saved.detailEventId ?? null, battleReturn: saved.battleReturn ?? 'event', notice: null }
     }
   }
 
@@ -113,7 +113,7 @@ export class GameStore {
     const branch = createBranch(this.nextBranchId(number), number)
     this.patch({
       branches: [branch], cards: [], activeBranchId: branch.id,
-      screen: 'map', resumeScreen: 'map', feedback: null,
+      screen: 'event', resumeScreen: 'event', feedback: null,
       cardDraftEventId: null, notice: '工资 6,000 元已到账。先过一遍，看看这个月会走到哪里。',
     })
   }
@@ -123,8 +123,8 @@ export class GameStore {
       this.openOnboarding()
       return
     }
-    const destination = this.state.resumeScreen === 'title' || this.state.resumeScreen === 'paused'
-      ? 'map' : this.state.resumeScreen
+    const destination = this.state.resumeScreen === 'title' || this.state.resumeScreen === 'paused' || this.state.resumeScreen === 'map'
+      ? 'event' : this.state.resumeScreen
     this.patch({ screen: destination, notice: null })
   }
 
@@ -205,7 +205,7 @@ export class GameStore {
     this.emit()
   }
 
-  choose(eventId: string, optionId: string): boolean {
+  choose(eventId: string, optionId: string, reason?: string): boolean {
     const branch = this.requireActive()
     if (branch.status !== 'playing') return false
     const next = getNextEvent(branch)
@@ -224,7 +224,8 @@ export class GameStore {
     this.applyRecord(branch, next, option)
     const feedback: FeedbackState = {
       branchId: branch.id, eventId, optionId, before, after: getBalance(branch),
-      amount: option.amount, role: next.kind === 'optional' ? '唠叨丈母娘' : option.role, text: option.feedback,
+      amount: option.amount, role: next.kind === 'optional' ? '唠叨丈母娘' : option.role,
+      text: reason ? `${option.feedback} 你亲口选的理由是：“${reason}”。` : option.feedback,
       crash: next.kind === 'optional' && option.amount < 0 ? getCashCrash(branch, next.day) : null,
     }
     this.state = {
@@ -250,9 +251,8 @@ export class GameStore {
       this.settleActive(branch)
       return
     }
-    // 回溯后仍提供“沿用并快进”的地图入口；普通消费庆祝后直接推进，不强制看余额账页。
-    const destination = Object.keys(branch.inherited).length ? 'map' : 'event'
-    this.patch({ screen: destination, resumeScreen: destination, notice: null })
+    // 回溯后的“沿用并快进”入口直接放在下一事件页，不再插入中间日期账页。
+    this.patch({ screen: 'event', resumeScreen: 'event', notice: null })
   }
 
   private settleActive(branch: Branch): void {
@@ -363,7 +363,7 @@ export class GameStore {
     const branch = createBranch(this.nextBranchId(number), number, source.id)
     this.patch({
       branches: [...this.state.branches, branch], activeBranchId: branch.id,
-      screen: 'map', resumeScreen: 'map', feedback: null, cardDraftEventId: null,
+      screen: 'event', resumeScreen: 'event', feedback: null, cardDraftEventId: null,
       notice: '新的 12 月已经开始，旧分支完整保留。',
     })
   }
@@ -378,6 +378,28 @@ export class GameStore {
 
   getComparePair(): [Branch, Branch] | null {
     return getComparePair(this.state.branches, this.state.activeBranchId)
+  }
+
+  openProductDetail(eventId: string): void {
+    const branch = this.requireActive()
+    if (getNextEvent(branch)?.id !== eventId || EVENT_MAP.get(eventId)?.kind !== 'optional') return
+    this.patch({ screen: 'product-detail', resumeScreen: 'product-detail', detailEventId: eventId, notice: null })
+  }
+
+  closeProductDetail(): void {
+    this.patch({ screen: 'event', resumeScreen: 'event', notice: null })
+  }
+
+  openBattle(eventId: string): void {
+    const branch = this.requireActive()
+    if (getNextEvent(branch)?.id !== eventId || EVENT_MAP.get(eventId)?.kind !== 'optional') return
+    const battleReturn = this.state.screen === 'product-detail' ? 'product-detail' : 'event'
+    this.patch({ screen: 'battle', resumeScreen: 'battle', detailEventId: eventId, battleReturn, notice: null })
+  }
+
+  closeBattle(): void {
+    const destination = this.state.battleReturn === 'product-detail' ? 'product-detail' : 'event'
+    this.patch({ screen: destination, resumeScreen: destination, notice: null })
   }
 
   openDecision(): void {
@@ -396,7 +418,7 @@ export class GameStore {
   openCards(): void {
     this.patch({
       screen: 'decision', resumeScreen: 'decision', decisionReturn: 'title',
-      cardDraftEventId: null, notice: null,
+      cardDraftEventId: null, detailEventId: null, battleReturn: 'event', notice: null,
     })
   }
 

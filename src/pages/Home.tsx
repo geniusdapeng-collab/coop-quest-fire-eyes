@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
-import { CalendarDays, ChevronRight as ChevronRightIcon, Download, Pause, Play, Save, Volume2, VolumeX, X } from 'lucide-react'
+import { ChevronRight as ChevronRightIcon, Download, Pause, Play, Save, Volume2, VolumeX, X } from 'lucide-react'
 import { startGame, stopGame } from '@/game/boot'
 import { AudioSystem, type SfxId } from '@/game/audio'
+import { characterSpeech } from '@/game/speech'
 import { gameStore } from '@/game/store'
 import { EVENT_MAP, PRODUCT_MEDIA } from '@/game/content'
 import type { EventDef } from '@/game/types'
@@ -26,6 +27,7 @@ export default function Home() {
     const audio = new AudioSystem()
     audioRef.current = audio
     setMuted(audio.muted)
+    characterSpeech.setMuted(audio.muted)
     const canvas = canvasRef.current
     if (canvas) {
       try {
@@ -38,6 +40,7 @@ export default function Home() {
     return () => {
       stopGame()
       audio.dispose()
+      characterSpeech.cancel()
       audioRef.current = null
     }
   }, [])
@@ -67,7 +70,9 @@ export default function Home() {
     const crashing = branch?.ending === 'crash' && snapshot.screen === 'settlement'
     const celebrating = branch?.ending === 'double' && ['settlement', 'compare'].includes(snapshot.screen)
     const tension = snapshot.screen === 'event' && gameStore.getNextEvent()?.scene === 'coat'
-    audioRef.current?.setMood(crashing ? 'crash' : celebrating ? 'celebrate' : tension ? 'tension' : 'calm')
+    const mood = crashing ? 'crash' as const : celebrating ? 'celebrate' as const : tension ? 'tension' as const : 'calm' as const
+    audioRef.current?.setMood(mood)
+    window.__coopMusicMood = mood
   }, [snapshot])
 
   const playSound = (id: SfxId): void => {
@@ -116,6 +121,7 @@ export default function Home() {
   let visualEvent: EventDef | null = null
   if (snapshot.screen === 'event') visualEvent = gameStore.getNextEvent()
   else if (snapshot.screen === 'feedback' && snapshot.feedback) visualEvent = EVENT_MAP.get(snapshot.feedback.eventId) ?? null
+  else if ((snapshot.screen === 'product-detail' || snapshot.screen === 'battle') && snapshot.detailEventId) visualEvent = EVENT_MAP.get(snapshot.detailEventId) ?? null
   else if (snapshot.screen === 'settlement' && active?.ending === 'crash') {
     const lastOptional = [...active.records].reverse().find((record) => record.kind === 'optional')
     visualEvent = lastOptional ? EVENT_MAP.get(lastOptional.eventId) ?? null : null
@@ -129,8 +135,7 @@ export default function Home() {
       <div className="topbar-brand"><span className="mini-brand"><SparkleMark /></span><strong>小鸡下蛋</strong><span className="demo-badge">纯模拟原型</span></div>
       <div className="topbar-actions">
         {installPrompt && <button className="icon-button labeled" onClick={async () => { await installPrompt.prompt(); await installPrompt.userChoice; setInstallPrompt(null) }} title="安装到主屏幕"><Download size={17} /><span>安装</span></button>}
-        {inGame && active?.status === 'playing' && !['map', 'paused'].includes(snapshot.screen) && <button className="icon-button" aria-label="查看发薪月" title="查看旅程日历与心动进度" onClick={() => gameStore.openMap()}><CalendarDays size={19} /></button>}
-        <button className="icon-button" aria-label={muted ? '开启声音' : '静音'} title={muted ? '开启声音' : '静音'} onClick={() => { const next = audioRef.current?.toggleMute() ?? false; setMuted(next); if (!next) beginAudio() }}>{muted ? <VolumeX size={19} /> : <Volume2 size={19} />}</button>
+        <button className="icon-button" aria-label={muted ? '开启声音' : '静音'} title={muted ? '开启声音' : '静音'} onClick={() => { const next = audioRef.current?.toggleMute() ?? false; setMuted(next); characterSpeech.setMuted(next); if (!next) beginAudio() }}>{muted ? <VolumeX size={19} /> : <Volume2 size={19} />}</button>
         {inGame && snapshot.screen !== 'paused' && <button className="icon-button" aria-label="暂停游戏" title="暂停游戏（Esc）" onClick={() => gameStore.pause()}><Pause size={19} /></button>}
       </div>
     </header>
