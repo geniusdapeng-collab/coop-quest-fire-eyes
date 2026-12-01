@@ -1,5 +1,5 @@
 import { A_UPGRADE_DAYS, ENDINGS, EVENTS, EVENT_MAP, FUTURE_BASIC_LIFE, MONTH } from './content'
-import { getHighTierVariant, getMicroBatch } from './product-library'
+import { getHighTierVariant, getMicroBatch, THEME_CUES } from './product-library'
 import type { Branch, BranchSummary, CashCrash, DecisionRecord, EndingCode, EventDef, OptionDef, ShoppingBreakdown, ShoppingBreakdownItem } from './types'
 
 export function nowIso(): string {
@@ -45,7 +45,7 @@ export function resolveEvent(event: EventDef, branch: Branch): EventDef {
     ...event,
     title: variant.name,
     trigger: variant.scenario,
-    food: variant,
+    food: { ...variant, sound: variant.sound ?? THEME_CUES[variant.theme] },
     options: event.options.map((option) => option.id === 'buy'
       ? {
         ...option,

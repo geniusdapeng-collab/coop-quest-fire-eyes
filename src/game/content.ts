@@ -38,7 +38,30 @@ const RAW_FOOD_VARIANTS: FoodVariant[] = [
   { day: 31, key: 'taro', name: '深夜治愈关东煮', alt: '热汤里的萝卜、鱼丸与深夜关东煮', scenario: '萝卜吸满热汤，为这一年好好收尾。', tags: ['萝卜吸满热汤', '为这一年好好收尾'], merchant: '芋泥厚乳茶', delivery: '下单后 6 分钟可取', stock: '深夜热汤满格' },
 ]
 
-export const FOOD_VARIANTS = RAW_FOOD_VARIANTS.map((item) => ({ ...item, theme: 'eat' as const, priceTier: 'micro' as const, price: 20 }))
+export const SCENE_CUES: Record<SceneKind, string> = {
+  home: 'home',
+  upgrade: 'sizzle',
+  rent: 'home',
+  stand: 'desk',
+  concert: 'applause',
+  storage: 'box',
+  coat: 'cloth',
+  cup: 'pour',
+  fixed: 'home',
+  summary: 'home',
+}
+
+export const FOOD_SOUND_BY_KEY: Record<string, string> = {
+  upgrade: 'sizzle',
+  noodles: 'boil',
+  curry: 'simmer',
+  burger: 'fry',
+  bbq: 'grill',
+  hotpot: 'simmer',
+  taro: 'pour',
+}
+
+export const FOOD_VARIANTS = RAW_FOOD_VARIANTS.map((item) => ({ ...item, theme: 'eat' as const, priceTier: 'micro' as const, price: 20, sound: FOOD_SOUND_BY_KEY[item.key] ?? 'sizzle' }))
 
 function foodFor(day: number): FoodVariant {
   const food = FOOD_VARIANTS.find((item) => item.day === day)
@@ -253,6 +276,10 @@ export function productMediaFor(event: EventDef): { src: string; alt: string } |
     return { src, alt: event.food.alt }
   }
   return PRODUCT_MEDIA[event.scene]
+}
+
+export function getSoundCue(event: EventDef): string {
+  return event.food?.sound ?? SCENE_CUES[event.scene]
 }
 
 export const PRODUCT_DETAILS: Partial<Record<SceneKind, {

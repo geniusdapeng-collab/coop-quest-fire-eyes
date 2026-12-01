@@ -86,6 +86,8 @@ try {
         assert.ok((await page.locator('.scene-pane').evaluate((node) => getComputedStyle(node).backgroundImage)).includes('food-hotpot.webp'))
         await page.waitForFunction(() => window.__coopAudioState?.().state === 'playing')
         assert.ok((await page.evaluate(() => window.__coopAudioState())).src.includes('bgm-happy.mp3'))
+        await page.waitForFunction(() => window.__coopCuePlayback?.().state === 'playing', null, { timeout: 5000 })
+        assert.equal(await page.evaluate(() => window.__coopCuePlayback().cue), 'simmer')
         await shot('conflict-concrete-food.png')
         await chooseOption(0)
         assert.ok((await state()).feedback.text.includes('一个人也热气腾腾的小篝火'))
@@ -113,6 +115,8 @@ try {
         assert.equal(await page.locator('.event-ledger').count(), 0)
         const backgroundImage = await page.locator('.scene-pane').evaluate((node) => getComputedStyle(node).backgroundImage)
         assert.ok(backgroundImage.includes('concert.webp'))
+        await page.waitForFunction(() => window.__coopCuePlayback?.().state === 'playing', null, { timeout: 5000 })
+        assert.equal(await page.evaluate(() => window.__coopCuePlayback().cue), 'applause')
         assert.equal(await page.locator('#game-canvas').evaluate((node) => getComputedStyle(node).zIndex), '24')
         assert.equal(await page.locator('#game-canvas').evaluate((node) => getComputedStyle(node).pointerEvents), 'none')
         assert.equal(await page.locator('.hero-hotspot').count(), 1)
@@ -191,6 +195,8 @@ try {
         continue
       }
       if (id === 'coat-20') {
+        await page.waitForFunction(() => window.__coopCuePlayback?.().state === 'playing', null, { timeout: 5000 })
+        assert.equal(await page.evaluate(() => window.__coopCuePlayback().cue), 'cloth')
         await shot('conflict-03-coat-options.png')
         await chooseOption(0)
         assert.equal((await state()).feedback.crash.shortfall, 70)
@@ -258,6 +264,9 @@ try {
   await shot('conflict-06-recovered.png')
   console.log('RECOVER FROM CRASH OK: new route 900 grounded, old route 680 crash')
 
+  await page.getByRole('button', { name: '静音' }).click()
+  assert.equal((await page.evaluate(() => window.__coopAudioState())).state, 'stopped')
+  assert.equal((await page.evaluate(() => window.__coopCuePlayback())).state, 'stopped')
   assert.deepEqual(errors, [])
   assert.deepEqual(missing, [])
   console.log('CONFLICT BROWSER OK: zero console errors, zero 404s')

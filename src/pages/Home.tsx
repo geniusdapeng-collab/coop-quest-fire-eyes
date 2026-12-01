@@ -5,7 +5,7 @@ import type { CoopScene } from '@/game/scene'
 import { AudioSystem, type SfxId } from '@/game/audio'
 import { characterSpeech } from '@/game/speech'
 import { gameStore } from '@/game/store'
-import { productMediaFor } from '@/game/content'
+import { getSoundCue, productMediaFor } from '@/game/content'
 import type { EventDef } from '@/game/types'
 import { EventCharacterOverlay, GameScreen } from './GameScreens'
 import { LibraryModal } from './LibraryModal'
@@ -136,6 +136,13 @@ export default function Home() {
     visualEvent = lastOptional ? gameStore.getEventById(lastOptional.eventId) : null
   }
   const media = visualEvent?.kind === 'optional' ? productMediaFor(visualEvent) : undefined
+  useEffect(() => {
+    if (!media || !visualEvent || !['event', 'product-detail'].includes(snapshot.screen)) return
+    const cue = getSoundCue(visualEvent)
+    audioRef.current?.playCue(cue)
+    window.__coopCueState = cue
+    window.__coopCuePlayback = () => audioRef.current?.getCueState() ?? { cue, state: 'stopped' }
+  }, [media?.src, snapshot.screen, visualEvent?.id])
   const displaySnapshot = snapshot.screen === 'paused' ? { ...snapshot, screen: snapshot.resumeScreen } : snapshot
   const inGame = !['title', 'onboarding'].includes(snapshot.screen)
 

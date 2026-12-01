@@ -46,6 +46,7 @@ export interface FoodVariant {
   promotion?: string
   orderAction?: string
   successText?: string
+  sound?: string
 }
 
 export interface OptionDef {

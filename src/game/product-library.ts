@@ -73,6 +73,21 @@ export const HIGH_TIER_LIBRARY: LibraryItem[] = [
   { day: 0, key: 'hotpot', name: '家庭私厨四人餐', alt: '围桌而坐的丰盛家庭私厨四人餐', scenario: '四个人好好吃顿饭，家的味道也该排上日程。', tags: ['四人好好吃饭', '家味排上日程'], merchant: '暖锅一人食', delivery: '私厨预约后 48 小时确认', stock: '本周私厨余 2 场', theme: 'eat', priceTier: 'premium', price: 900, originalPrice: 1280, promotion: '家庭私厨立减 380 元', orderLabel: '来场家庭私厨餐', orderAction: '下单把家人聚齐', successText: '恭喜你把家庭私厨四人餐，变成了全家人终于能坐下来的团圆饭。' },
 ]
 
+export const THEME_CUES: Record<LifeTheme, string> = {
+  eat: 'sizzle',
+  drink: 'pour',
+  wear: 'cloth',
+  live: 'home',
+  move: 'travel',
+  play: 'play',
+  learn: 'page',
+  beauty: 'spa',
+}
+
+export function getLibraryItemSound(item: LibraryItem): string {
+  return item.sound ?? THEME_CUES[item.theme]
+}
+
 export function mulberry32(seed: number): () => number {
   return () => {
     let t = seed += 0x6D2B79F5

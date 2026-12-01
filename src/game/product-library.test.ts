@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FOOD_VARIANTS, productMediaFor } from './content'
+import { FOOD_VARIANTS, getSoundCue, productMediaFor } from './content'
 import { EVENT_MAP } from './content'
 import { getBudgetProfile, getHighTierVariant, getMicroBatch, HIGH_TIER_LIBRARY, LIFE_THEMES, MICRO_LIBRARY } from './product-library'
 import { GameStore } from './store'
@@ -49,6 +49,13 @@ describe('生活游戏库', () => {
             ? `/products/food-${item.key}.webp`
             : `/products/${item.key}.webp`,
       )
+    }
+  })
+
+  it('所有生活库商品都有场景音效', () => {
+    const base = EVENT_MAP.get('cup-26')!
+    for (const item of [...MICRO_LIBRARY, ...HIGH_TIER_LIBRARY]) {
+      expect(getSoundCue({ ...base, food: item }).length, `${item.name}缺少音效`).toBeGreaterThan(0)
     }
   })
 

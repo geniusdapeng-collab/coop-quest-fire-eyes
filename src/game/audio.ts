@@ -20,6 +20,8 @@ export class AudioSystem {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private musicElement: HTMLAudioElement | null = null;
+  private cueElement: HTMLAudioElement | null = null;
+  private currentCue = '';
   private mood: MusicMood = 'calm';
   private disposed = false;
   muted = false;
@@ -45,6 +47,7 @@ export class AudioSystem {
     this.disposed = true;
     this.detachUnlock();
     this.stopMusic();
+    this.stopCue();
     this.master?.disconnect();
     this.master = null;
     const ctx = this.ctx;
@@ -68,7 +71,10 @@ export class AudioSystem {
     writeMuted(this.muted);
     if (this.master) this.master.gain.value = this.muted ? 0 : 0.58;
     if (this.musicElement) this.musicElement.volume = this.muted ? 0 : this.musicVolume();
-    if (this.muted) this.stopMusic();
+    if (this.muted) {
+      this.stopMusic();
+      this.stopCue();
+    }
     return this.muted;
   }
 
@@ -121,6 +127,27 @@ export class AudioSystem {
     oscillator.connect(envelope).connect(this.master);
     oscillator.start(time);
     oscillator.stop(time + duration);
+  }
+
+  playCue(cue: string): void {
+    if (this.disposed || this.muted || !cue) return;
+    if (this.currentCue === cue && this.cueElement && !this.cueElement.paused) return;
+    this.stopCue();
+    this.currentCue = cue;
+    this.cueElement = new Audio(`/audio/cues/${cue}.mp3`);
+    this.cueElement.preload = 'auto';
+    this.cueElement.volume = 0.24;
+    void this.cueElement.play().catch(() => undefined);
+  }
+
+  getCueState(): { cue: string; state: string } {
+    return { cue: this.currentCue, state: this.cueElement && !this.cueElement.paused ? 'playing' : 'stopped' };
+  }
+
+  stopCue(): void {
+    this.cueElement?.pause();
+    this.cueElement = null;
+    this.currentCue = '';
   }
 
   private musicVolume(): number {
