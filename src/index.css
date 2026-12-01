@@ -420,6 +420,19 @@ button svg { flex: 0 0 auto; }
 .event-character-overlay .dialogue-bubble p { min-height: 0; font-size: 13px; line-height: 1.55; }
 .interference-tag { position: absolute; top: -12px; left: 66px; z-index: 2; padding: 3px 8px; border-radius: 999px; color: var(--paper-50); background: var(--forest-800); font-size: 10px; font-weight: 750; }
 
+.selection-dot { width: 26px; height: 26px; display: grid; place-items: center; border: 2px solid var(--line); border-radius: 50%; color: var(--paper-50); background: var(--paper-50); }
+.option-card.selected .selection-dot { border-color: var(--forest-700); background: var(--forest-700); }
+.option-card.purchase, .option-card.single { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 104px; padding: 18px; text-align: left; }
+.option-card.purchase { background: var(--paper-100); border-color: var(--line); box-shadow: none; }
+.option-card.purchase.selected { background: var(--honey-100); border-color: var(--honey-500); box-shadow: 0 9px 24px rgba(133, 96, 20, 0.1); }
+.option-card.purchase .option-copy strong { font-size: 20px; }
+.option-card.purchase .purchase-prompt { justify-content: flex-start; }
+.option-card.choice.selected { background: var(--forest-100); border-color: var(--forest-700); }
+.option-card.single .selection-dot { border-color: var(--paper-100); background: transparent; }
+.option-card.single.selected .selection-dot { color: var(--forest-950); background: var(--honey-500); border-color: var(--honey-500); }
+.event-confirm { min-height: 58px; margin-top: 16px; font-size: 18px; }
+.event-confirm:disabled { opacity: 0.5; }
+
 @media (max-width: 1050px) {
   .game-layout { grid-template-columns: minmax(370px, 0.95fr) minmax(0, 1.05fr); }
   .screen { padding-left: 28px; padding-right: 28px; }
@@ -492,7 +505,8 @@ button svg { flex: 0 0 auto; }
   .feedback-screen > .button.primary,
   .settlement-actions > .button.primary,
   .onboarding-screen > .button.primary,
-  .map-screen .next-event > .button.primary { position: fixed; left: 16px; right: 16px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 25; width: auto; margin: 0; box-shadow: 0 10px 28px rgba(24, 59, 56, 0.24); }
+  .map-screen .next-event > .button.primary,
+  .event-screen > .event-confirm { position: fixed; left: 16px; right: 16px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 25; width: auto; margin: 0; box-shadow: 0 10px 28px rgba(24, 59, 56, 0.24); }
   .purchase-success { overflow: visible; }
   .success-medal { width: 54px; height: 54px; margin: 5px auto 10px; box-shadow: 0 0 0 8px var(--honey-100); }
   .success-medal svg { width: 26px; height: 26px; }
@@ -513,6 +527,10 @@ button svg { flex: 0 0 auto; }
   .onboarding-screen .rule-list { gap: 8px; padding: 12px 0; }
   .onboarding-screen .opening-balance { padding: 10px 0; }
   .onboarding-screen .obligation-strip { margin-bottom: 12px; }
+  .option-card.purchase, .option-card.single { grid-template-columns: auto minmax(0, 1fr); min-height: 92px; padding: 14px; gap: 10px; }
+  .option-card.purchase .option-copy strong { font-size: 18px; }
+  .option-card.single .option-copy strong { font-size: 20px; }
+  .event-confirm { font-size: 17px; }
 }
 
 @media (max-width: 390px) {

@@ -32,6 +32,12 @@ page.on('pageerror', (error) => errors.push(String(error)))
 page.on('response', (response) => { if (response.status() === 404) missing.push(response.url()) })
 const state = () => page.evaluate(() => window.__coopDebug())
 const eventId = () => page.evaluate(() => window.__coopEvent())
+async function chooseOption(index) {
+  const option = page.locator('.option-card').nth(index)
+  await option.click()
+  assert.equal(await option.getAttribute('aria-checked'), 'true')
+  await page.locator('.event-confirm').click()
+}
 const shot = (name) => page.screenshot({ path: join(SHOTS, name), fullPage: true })
 
 try {
@@ -55,24 +61,27 @@ try {
         const height = await page.locator('.option-card.single').evaluate((node) => node.getBoundingClientRect().height)
         assert.ok(height >= 96)
         assert.ok(!(await page.locator('.option-card.single').textContent()).includes('−'))
-        const actionBox = await page.locator('.option-card.single .option-amount').boundingBox()
+        const actionBox = await page.locator('.event-confirm').boundingBox()
         assert.ok(actionBox && actionBox.y >= 0 && actionBox.y + actionBox.height <= await page.evaluate(() => window.innerHeight))
-        assert.equal(await page.locator('.option-card.single .option-amount').evaluate((node) => getComputedStyle(node).position), 'fixed')
+        assert.equal(await page.locator('.event-confirm').evaluate((node) => getComputedStyle(node).position), 'fixed')
         await shot('conflict-00-big-rent-button.png')
       }
       if (id === 'concert-10') {
         assert.equal(await page.locator('.option-card.purchase').count(), 1)
         assert.equal(await page.locator('.option-card.choice').count(), 1)
         assert.equal(await page.locator('.event-ledger').count(), 0)
-        const purchaseText = await page.locator('.option-card.purchase').textContent()
+        const purchaseText = await page.locator('.event-confirm').textContent()
         assert.ok(purchaseText.includes('马上去看演唱会'))
         assert.ok(!purchaseText.includes('−'))
         assert.ok((await page.locator('.event-character-overlay').textContent()).includes('事前 · 老丈人拦一下'))
         assert.equal(await page.locator('.event-character-overlay').evaluate((node) => getComputedStyle(node).pointerEvents), 'none')
-        const actionBox = await page.locator('.option-card.purchase .option-amount').boundingBox()
+        const actionBox = await page.locator('.event-confirm').boundingBox()
         assert.ok(actionBox && actionBox.y >= 0 && actionBox.y + actionBox.height <= await page.evaluate(() => window.innerHeight))
         await shot('conflict-01-options.png')
-        await page.locator('.option-card.purchase').click()
+        await page.locator('.option-card.choice').click()
+        assert.equal(await page.locator('.option-card.choice').getAttribute('aria-checked'), 'true')
+        assert.equal((await state()).branches[0].decisions['concert-10'], undefined)
+        await chooseOption(0)
         assert.equal(await page.locator('.purchase-success').count(), 1)
         assert.equal(await page.locator('.balance-change').count(), 0)
         assert.equal(await page.locator('.character-avatar').count(), 1)
@@ -96,7 +105,7 @@ try {
       }
       if (id === 'coat-20') {
         await shot('conflict-03-coat-options.png')
-        await page.locator('.option-card.purchase').click()
+        await chooseOption(0)
         assert.equal((await state()).feedback.crash.shortfall, 70)
         assert.equal(await page.locator('.purchase-success').count(), 1)
         await shot('conflict-04-celebrate-before-crash.png')
@@ -117,7 +126,7 @@ try {
         console.log('CASH CRASH OK: 680 balance / 750 required / 70 shortfall / 11 days')
         break
       }
-      await page.locator('.option-card').nth(0).click()
+      await chooseOption(0)
       continue
     }
     if (current.screen === 'feedback') {
@@ -132,13 +141,13 @@ try {
 
   await page.getByRole('button', { name: '回到一个消费决定前' }).click()
   await page.locator('.rewind-card').filter({ hasText: '冬季心动款' }).click()
-  await page.locator('.option-card').nth(2).click()
+  await chooseOption(2)
   await page.locator('.feedback-screen .button.primary').click()
   for (let guard = 0; guard < 60; guard++) {
     const current = await state()
     if (current.screen === 'settlement') break
     if (current.screen === 'map') await page.locator('.map-screen .button.primary').first().click()
-    else if (current.screen === 'event') await page.locator('.option-card').nth(0).click()
+    else if (current.screen === 'event') await chooseOption(0)
     else if (current.screen === 'feedback') {
       assert.equal(await page.locator('.balance-change').count(), 0)
       await page.locator('.feedback-screen .button.primary').click()

@@ -182,23 +182,37 @@ function EventScreen({ playSound }: { playSound: (id: SfxId) => void }) {
   const branch = gameStore.getActiveBranch()!
   const event = gameStore.getNextEvent()!
   const balance = getBalance(branch)
+  const [selectedId, setSelectedId] = useState(event.options[0].id)
+  const selectedOption = event.options.find((option) => option.id === selectedId) ?? event.options[0]
+  const selectedPurchase = event.kind === 'optional' && selectedOption.amount < 0
+  const confirmDisabled = event.kind === 'optional' && balance + selectedOption.amount < 0
+  const actionLabel = event.options.length === 1 ? '办好这件事'
+    : selectedPurchase ? selectedOption.actionLabel
+      : selectedOption.id === 'wait' ? '先想想，明天继续' : '按这个选择继续'
+  const confirm = (): void => {
+    if (confirmDisabled) return
+    if (selectedPurchase) navigator.vibrate?.(35)
+    playSound(selectedPurchase ? 'win' : 'ui')
+    gameStore.choose(event.id, selectedOption.id)
+  }
   return <div className="screen event-screen">
     <div className="screen-topline"><span className="world-badge"><span />{shortDate(event.day)} · {event.time}</span><span>{event.kind === 'fixed' ? '必要支出' : '可选消费'}</span></div>
     <PageHeading eyebrow={event.kind === 'fixed' ? '先把日子过好' : event.scene === 'coat' ? '黄鼠狼来了' : '这个月的一个小决定'} title={event.title} description={event.trigger} />
-    <div className="option-list" role="group" aria-label={`${event.title}选项`}>
-      {event.options.map((option, index) => {
-        const after = balance + option.amount
-        const disabled = event.kind === 'optional' && after < 0
+    <div className="option-list" role="radiogroup" aria-label={`${event.title}选项`}>
+      {event.options.map((option) => {
+        const disabled = event.kind === 'optional' && balance + option.amount < 0
         const purchase = event.kind === 'optional' && option.amount < 0
         const single = event.options.length === 1
-        const visibleLabel = single ? '确认支付并继续' : option.label
-        return <button key={option.id} className={`option-card option-${index} ${purchase ? 'purchase' : 'choice'} ${single ? 'single' : ''}`} disabled={disabled} onClick={() => { if (purchase) navigator.vibrate?.(35); playSound(purchase ? 'win' : 'ui'); gameStore.choose(event.id, option.id) }}>
-          <span className="option-key">{index + 1}</span><span className="option-copy"><strong>{visibleLabel}</strong><small>{option.description}</small>{purchase && <span className="purchase-prompt"><Sparkles size={14} />开心拿下，立即继续</span>}</span><span className="option-amount"><span>{single ? '办好这件事' : purchase ? option.actionLabel : '就这样继续'}</span>{disabled && <small>暂时无法选择</small>}<ChevronRight size={18} /></span>
+        const selected = option.id === selectedId
+        return <button key={option.id} role="radio" aria-checked={selected} className={`option-card ${single ? 'single' : purchase ? 'purchase' : 'choice'} ${selected ? 'selected' : ''}`} disabled={disabled} onClick={() => { setSelectedId(option.id); playSound('ui') }}>
+          <span className="selection-dot" aria-hidden="true">{selected && <Check size={15} />}</span>
+          <span className="option-copy"><strong>{single ? '本期必要安排' : option.label}</strong><small>{option.description}</small>{purchase && <span className="purchase-prompt"><Sparkles size={14} />开心拿下，立即继续</span>}</span>
         </button>
       })}
     </div>
     {event.detail && <details className="event-details"><summary><Eye size={16} />查看这笔账的具体口径</summary><p>{event.detail}</p></details>}
-    <p className="key-hint">按数字键 {event.options.map((_, index) => index + 1).join('／')} 选择 · 选择后仍可回溯</p>
+    <button className="button primary large full event-confirm" disabled={confirmDisabled} onClick={confirm}>{actionLabel}<ChevronRight size={20} /></button>
+    <p className="key-hint">上面选择，下面确认 · 选择后仍可回溯</p>
   </div>
 }
 
@@ -409,7 +423,7 @@ export function GameScreen({ snapshot, onNew, playSound }: { snapshot: GameSnaps
     case 'title': return <TitleScreen snapshot={snapshot} onNew={onNew} playSound={playSound} />
     case 'onboarding': return <OnboardingScreen playSound={playSound} />
     case 'map': return <MapScreen playSound={playSound} />
-    case 'event': return <EventScreen playSound={playSound} />
+    case 'event': return <EventScreen key={gameStore.getNextEvent()?.id} playSound={playSound} />
     case 'feedback': return <FeedbackScreen playSound={playSound} />
     case 'settlement': return <SettlementScreen playSound={playSound} />
     case 'replay': return <ReplayScreen playSound={playSound} />

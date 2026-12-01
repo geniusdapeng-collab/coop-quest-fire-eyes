@@ -55,6 +55,13 @@ async function state(page) {
   return page.evaluate(() => window.__coopDebug())
 }
 
+async function chooseOption(page, index) {
+  const option = page.locator('.option-card').nth(index)
+  await option.click()
+  assert.equal(await option.getAttribute('aria-checked'), 'true')
+  await page.locator('.event-confirm').click()
+}
+
 async function shot(page, name, fullPage = false) {
   if (process.env.FAST === '1') return
   await page.screenshot({ path: join(SHOTS, name), fullPage })
@@ -77,11 +84,14 @@ async function play(page, route, captures = false) {
         assert.equal(await page.locator('.event-details').getAttribute('open'), '')
         await page.locator('.event-details summary').click()
         await shot(page, 'accept-03-event.png')
-        await page.keyboard.press(String(optionIndex(route, resolvedId) + 1))
+        await page.locator('.option-card').nth(1).click()
+        const selectedState = await state(page)
+        assert.equal(selectedState.branches.find((branch) => branch.id === selectedState.activeBranchId).decisions[resolvedId], undefined)
+        await chooseOption(page, optionIndex(route, resolvedId))
         continue
       }
       if (resolvedId === 'coat-20' && captures) await shot(page, 'accept-05-coat.png')
-      await page.locator('.option-card').nth(optionIndex(route, resolvedId)).click()
+      await chooseOption(page, optionIndex(route, resolvedId))
       continue
     }
     if (current.screen === 'feedback') {
@@ -124,7 +134,7 @@ try {
   await page.getByRole('button', { name: '回到一个决定前' }).click()
   await shot(page, 'accept-07-rewind.png')
   await page.locator('.rewind-card').filter({ hasText: '最后 2 小时' }).click()
-  await page.locator('.option-card').nth(0).click()
+  await chooseOption(page, 0)
   await page.locator('.feedback-screen .button.primary').click()
   await page.getByRole('button', { name: /沿用后续选择并快进/ }).click()
   current = await state(page)
@@ -215,14 +225,14 @@ try {
   await deficit.page.getByRole('button', { name: '开始试玩' }).click()
   await deficit.page.getByRole('button', { name: /收下 6,000 元/ }).click()
   await deficit.page.locator('.map-screen .button.primary').click()
-  await deficit.page.locator('.option-card').nth(1).click()
+  await chooseOption(deficit.page, 1)
   await deficit.page.locator('.feedback-screen .button.primary').click()
   await deficit.page.evaluate(() => {
     const snapshot = window.__coopDebug()
     const branch = snapshot.branches.find((item) => item.id === snapshot.activeBranchId)
     branch.records[branch.records.length - 1].after = 100
   })
-  await deficit.page.locator('.option-card').nth(0).click()
+  await chooseOption(deficit.page, 0)
   const deficitState = await state(deficit.page)
   assert.equal(deficitState.branches[0].ending, 'deficit')
   assert.equal(deficitState.branches[0].deficitAmount, 250)

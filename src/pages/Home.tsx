@@ -98,19 +98,6 @@ export default function Home() {
       }
       if (event.key === 'Enter' && snapshot.screen === 'map') gameStore.goToNextEvent()
       if (event.key === 'Enter' && snapshot.screen === 'feedback') gameStore.continueAfterFeedback()
-      if (snapshot.screen === 'event' && ['1', '2', '3'].includes(event.key)) {
-        const current = gameStore.getNextEvent()
-        const option = current?.options[Number(event.key) - 1]
-        const branch = gameStore.getActiveBranch()
-        if (current && option && branch) {
-          const before = branch.records[branch.records.length - 1]?.after ?? 0
-          if (current.kind === 'fixed' || before + option.amount >= 0) {
-            if (current.kind === 'optional' && option.amount < 0) navigator.vibrate?.(35)
-            playSound(current.kind === 'optional' && option.amount < 0 ? 'win' : 'ui')
-            gameStore.choose(current.id, option.id)
-          }
-        }
-      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
