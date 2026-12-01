@@ -10,6 +10,10 @@ export interface SceneStats {
   calls: number
   triangles: number
   renderer: string
+  celebrating?: boolean
+  crashActive?: boolean
+  chickenScale?: number
+  chickenTilt?: number
 }
 
 export interface CoopScene {
@@ -58,6 +62,7 @@ function makeChicken(): THREE.Group {
   addMesh(chicken, new THREE.SphereGeometry(0.38, 28, 20), gold, [0, 1.37, 0.13])
   for (const side of [-1, 1]) {
     const wing = addMesh(chicken, new THREE.SphereGeometry(0.3, 20, 14), light, [side * 0.53, 0.82, 0])
+    wing.name = side < 0 ? 'wing-left' : 'wing-right'
     wing.scale.set(0.4, 0.85, 0.75)
     addMesh(chicken, new THREE.SphereGeometry(0.052, 12, 10), dark, [side * 0.17, 1.45, 0.46])
     addMesh(chicken, new THREE.CylinderGeometry(0.045, 0.055, 0.3, 10), orange, [side * 0.22, 0.18, 0.06])
@@ -225,6 +230,14 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
   chicken.position.set(0.75, 0.14, 1.25)
   chicken.rotation.y = -0.1
   world.add(chicken)
+  const wingLeft = chicken.getObjectByName('wing-left')!
+  const wingRight = chicken.getObjectByName('wing-right')!
+  const impactMaterial = new THREE.MeshBasicMaterial({ color: 0xE76F51, transparent: true, opacity: 0 })
+  const impactRing = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.035, 8, 36), impactMaterial)
+  impactRing.rotation.x = Math.PI / 2
+  impactRing.position.set(0.75, 0.18, 1.25)
+  impactRing.visible = false
+  world.add(impactRing)
 
   const nest = new THREE.Group()
   addMesh(nest, new THREE.TorusGeometry(0.5, 0.13, 10, 30), material(0xB9854D), [0, 0.16, 0]).rotation.x = Math.PI / 2
@@ -290,6 +303,10 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
   let lastSnapshot = gameStore.getSnapshot()
   let lastDay = -1
   let pulse = 0
+  let celebrationTime = 0
+  let lastCelebrationKey = ''
+  let crashActive = false
+  let crashTime = 0
   let elapsed = 0
   let frames = 0
   let fps = 60
@@ -322,12 +339,26 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
     if (nextKind !== sceneKind) {
       sceneKind = nextKind
       pulse = 1
-      for (const [kind, group] of Object.entries(props)) group.visible = kind === sceneKind
+      for (const [kind, group] of Object.entries(props)) {
+        group.visible = kind === sceneKind
+        group.rotation.set(0, 0, 0)
+        group.position.y = 0.18
+      }
       weasel.visible = sceneKind === 'coat'
       targetBackground.setHex(sceneKind === 'coat' ? 0xF2DFD0 : sceneKind === 'concert' ? 0xDCE4EE : sceneKind === 'summary' ? 0xDCEBDC : 0xDDEBE4)
     }
     const isDouble = branch?.ending === 'double' && ['settlement', 'compare'].includes(snapshot.screen)
     const purchaseCelebration = snapshot.screen === 'feedback' && Boolean(snapshot.feedback && snapshot.feedback.amount < 0 && EVENT_MAP.get(snapshot.feedback.eventId)?.kind === 'optional')
+    const celebrationKey = purchaseCelebration && snapshot.feedback ? `${snapshot.feedback.branchId}/${snapshot.feedback.eventId}/${snapshot.feedback.optionId}` : ''
+    if (celebrationKey && celebrationKey !== lastCelebrationKey) {
+      lastCelebrationKey = celebrationKey
+      celebrationTime = 1.45
+    }
+    const nextCrash = branch?.ending === 'crash' && snapshot.screen === 'settlement'
+    if (nextCrash && !crashActive) crashTime = 0
+    crashActive = Boolean(nextCrash)
+    impactRing.visible = crashActive
+    if (crashActive) targetBackground.setHex(0xE7DCD4)
     confetti.visible = Boolean(isDouble || purchaseCelebration)
   }
 
@@ -356,14 +387,57 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
       elapsed += dt
       pulse = Math.max(0, pulse - dt * 2.4)
       background.lerp(targetBackground, 0.035)
-      if (!reducedMotion) {
-        chicken.position.y = 0.14 + Math.sin(elapsed * 2.2) * 0.045 + Math.sin(pulse * Math.PI) * 0.18
-        chicken.rotation.z = Math.sin(elapsed * 1.35) * 0.035
-        nest.rotation.y = Math.sin(elapsed * 0.55) * 0.05
-        weasel.rotation.z = Math.sin(elapsed * 3.2) * 0.04
-        world.rotation.y = -0.18 + Math.sin(elapsed * 0.22) * 0.025
-        dust.rotation.y += dt * 0.018
+      if (crashActive) {
+        celebrationTime = 0
+        if (!reducedMotion) crashTime = Math.min(1, crashTime + dt / 1.15)
+        const progress = reducedMotion ? 1 : crashTime
+        const eased = 1 - Math.pow(1 - progress, 3)
+        const hop = !reducedMotion && progress < 0.28 ? Math.sin(progress / 0.28 * Math.PI) * 0.32 : 0
+        chicken.scale.setScalar(1 - eased * 0.46)
+        chicken.rotation.x = eased * 1.38
+        chicken.rotation.z = eased * 0.08
+        chicken.position.y = 0.14 + hop
+        wingLeft.rotation.z = -eased * 0.85
+        wingRight.rotation.z = eased * 0.85
+        impactMaterial.opacity = reducedMotion ? 0 : Math.max(0, 0.58 * (1 - progress))
+        impactRing.scale.setScalar(0.65 + progress * 1.65)
+      } else {
+        chicken.scale.setScalar(1)
+        chicken.rotation.x = 0
+        impactMaterial.opacity = 0
+        if (!reducedMotion) {
+          celebrationTime = Math.max(0, celebrationTime - dt)
+          const celebrating = celebrationTime > 0
+          const celebrationJump = celebrating
+            ? Math.abs(Math.sin((1.45 - celebrationTime) * Math.PI * 3.1)) * 0.42 * Math.min(1, celebrationTime * 2)
+            : 0
+          chicken.position.y = 0.14 + Math.sin(elapsed * 2.2) * 0.045 + Math.sin(pulse * Math.PI) * 0.18 + celebrationJump
+          chicken.rotation.z = Math.sin(elapsed * 1.35) * 0.035 + (celebrating ? Math.sin(elapsed * 16) * 0.09 : 0)
+          wingLeft.rotation.z = celebrating ? -0.25 - Math.abs(Math.sin(elapsed * 24)) * 0.95 : 0
+          wingRight.rotation.z = celebrating ? 0.25 + Math.abs(Math.sin(elapsed * 24)) * 0.95 : 0
+          const activeProp = props[sceneKind]
+          if (activeProp.visible && celebrating) {
+            activeProp.position.y = 0.18 + Math.abs(Math.sin(elapsed * 8)) * 0.2
+            activeProp.rotation.y = Math.sin(elapsed * 5) * 0.18
+          } else {
+            activeProp.position.y = 0.18
+            activeProp.rotation.y = 0
+          }
+          nest.rotation.y = Math.sin(elapsed * 0.55) * 0.05
+          weasel.rotation.z = Math.sin(elapsed * 3.2) * 0.04
+          world.rotation.y = -0.18 + Math.sin(elapsed * 0.22) * 0.025
+          dust.rotation.y += dt * 0.018
+        } else {
+          celebrationTime = 0
+          chicken.position.y = 0.14
+          chicken.rotation.z = 0
+          wingLeft.rotation.z = 0
+          wingRight.rotation.z = 0
+        }
       }
+      const targetZoom = crashActive ? 0.92 : celebrationTime > 0 ? 1.09 : 1
+      camera.zoom = reducedMotion ? targetZoom : camera.zoom + (targetZoom - camera.zoom) * 0.08
+      camera.updateProjectionMatrix()
       if (confetti.visible) {
         for (let i = 0; i < 48; i++) {
           const base = i * 3
@@ -400,7 +474,11 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
   const rendererName = extension ? String(gl.getParameter(extension.UNMASKED_RENDERER_WEBGL)) : 'WebGL renderer unavailable'
 
   return {
-    getStats: () => ({ fps, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, renderer: rendererName }),
+    getStats: () => ({
+      fps, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, renderer: rendererName,
+      celebrating: celebrationTime > 0, crashActive,
+      chickenScale: chicken.scale.x, chickenTilt: chicken.rotation.x,
+    }),
     dispose: () => {
       loop.stop()
       document.removeEventListener('visibilitychange', onVisibility)

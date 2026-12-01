@@ -102,6 +102,14 @@ export function resolveEnding(branch: Branch): EndingCode {
   return 'moonlight'
 }
 
+export function getPurchaseStreak(branch: Branch): number {
+  let streak = 0
+  for (const record of branch.records) {
+    if (record.kind === 'optional') streak = record.amount < 0 ? streak + 1 : 0
+  }
+  return streak
+}
+
 export function getCompletedUpgrades(branch: Branch): number {
   return EVENTS.filter((event) => event.id.startsWith('upgrade-') && branch.decisions[event.id] === 'buy').length
 }

@@ -393,6 +393,26 @@ button svg { flex: 0 0 auto; }
 .crash-quote { text-align: left; margin-bottom: 22px; }
 .crash-quote blockquote { font-size: 17px; }
 
+.character-dialogue { display: flex; align-items: flex-end; gap: 12px; margin: 20px 0; text-align: left; }
+.character-avatar { width: 76px; height: 76px; flex: 0 0 76px; transform-origin: 50% 100%; animation: character-jump 560ms ease-out both; }
+.character-svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 8px 10px rgba(36, 68, 63, 0.12)); }
+.narrator-avatar { width: 76px; height: 76px; display: grid; place-items: center; border-radius: 50%; color: var(--forest-800); background: var(--honey-100); }
+@keyframes character-jump { 0% { opacity: 0; transform: translateY(64px) scale(0.7); } 62% { opacity: 1; transform: translateY(-9px) scale(1.04); } 82% { transform: translateY(3px) scale(0.98); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+.dialogue-bubble { position: relative; flex: 1; min-width: 0; padding: 13px 15px; border: 1px solid var(--line); border-radius: 5px 17px 17px 17px; background: var(--paper-100); }
+.character-dialogue.father .dialogue-bubble { background: var(--honey-100); border-color: var(--honey-500); }
+.dialogue-bubble strong { display: block; margin-bottom: 5px; color: var(--forest-800); font-size: 12px; }
+.dialogue-bubble p { min-height: 3.4em; color: var(--text-main); font-family: "Noto Serif SC", "Songti SC", serif; font-size: 16px; line-height: 1.7; }
+.type-cursor { display: inline-block; width: 2px; height: 1em; margin-left: 3px; vertical-align: -0.12em; background: var(--forest-700); animation: cursor-blink 600ms steps(1) infinite; }
+@keyframes cursor-blink { 50% { opacity: 0; } }
+.joy-streak { display: grid; justify-items: center; gap: 4px; margin: 18px 0; color: var(--forest-800); }
+.joy-streak strong { font-size: 22px; }
+.joy-streak span { color: var(--text-secondary); font-size: 12px; }
+.crash-dialogue { margin: 20px 0; }
+.journey-block { display: grid; gap: 5px; margin-bottom: 24px; }
+.journey-block > span { color: var(--text-secondary); font-size: 13px; }
+.journey-block strong { font-family: "Noto Serif SC", "Songti SC", serif; color: var(--forest-950); font-size: clamp(42px, 5vw, 58px); line-height: 1.2; }
+.journey-block small { color: var(--text-secondary); font-size: 13px; }
+
 @media (max-width: 1050px) {
   .game-layout { grid-template-columns: minmax(370px, 0.95fr) minmax(0, 1.05fr); }
   .screen { padding-left: 28px; padding-right: 28px; }
@@ -425,6 +445,10 @@ button svg { flex: 0 0 auto; }
   .option-amount { grid-column: 2; justify-content: space-between; width: 100%; }
   .option-copy small { font-size: 12px; }
   .role-quote blockquote { font-size: 18px; }
+  .character-dialogue { gap: 9px; }
+  .character-avatar, .narrator-avatar { width: 64px; height: 64px; flex-basis: 64px; }
+  .dialogue-bubble { padding: 11px 12px; }
+  .dialogue-bubble p { font-size: 15px; }
   .ending-title h1 { font-size: 32px; }
   .ending-crash .ending-title { display: block; }
   .ending-crash .ending-icon { margin-bottom: 12px; }

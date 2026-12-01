@@ -51,19 +51,33 @@ try {
       const id = await eventId()
       if (id === 'rent-05') {
         assert.equal(await page.locator('.option-card.single').count(), 1)
+        assert.equal(await page.locator('.event-ledger').count(), 0)
         const height = await page.locator('.option-card.single').evaluate((node) => node.getBoundingClientRect().height)
         assert.ok(height >= 120)
+        assert.ok(!(await page.locator('.option-card.single').textContent()).includes('−'))
         await shot('conflict-00-big-rent-button.png')
       }
       if (id === 'concert-10') {
         assert.equal(await page.locator('.option-card.purchase').count(), 1)
         assert.equal(await page.locator('.option-card.choice').count(), 1)
+        assert.equal(await page.locator('.event-ledger').count(), 0)
+        const purchaseText = await page.locator('.option-card.purchase').textContent()
+        assert.ok(purchaseText.includes('马上去看演唱会'))
+        assert.ok(!purchaseText.includes('−'))
         await shot('conflict-01-options.png')
         await page.locator('.option-card.purchase').click()
         assert.equal(await page.locator('.purchase-success').count(), 1)
         assert.equal(await page.locator('.balance-change').count(), 0)
+        assert.equal(await page.locator('.character-avatar').count(), 1)
+        await page.waitForTimeout(220)
+        assert.equal((await page.evaluate(() => window.__coopStats())).celebrating, true)
+        const fullText = (await state()).feedback.text
+        await page.waitForFunction((text) => {
+          const node = document.querySelector('.dialogue-bubble p span[aria-hidden="true"]')
+          return node?.textContent?.length === text.length
+        }, fullText, { timeout: 6000 })
         await shot('conflict-02-success.png')
-        await page.getByRole('button', { name: '继续下一件事' }).click()
+        await page.getByRole('button', { name: '继续下一份快乐' }).click()
         assert.equal((await state()).screen, 'event')
         assert.equal(await eventId(), 'upgrade-11')
         console.log('PURCHASE CTA + CELEBRATION + DIRECT NEXT OK')
@@ -75,9 +89,15 @@ try {
         assert.equal((await state()).feedback.crash.shortfall, 70)
         assert.equal(await page.locator('.purchase-success').count(), 1)
         await shot('conflict-04-celebrate-before-crash.png')
-        await page.getByRole('button', { name: '继续下一件事' }).click()
+        await page.getByRole('button', { name: '继续下一份快乐' }).click()
         const crashed = await state()
         assert.equal(crashed.branches.find((branch) => branch.id === crashed.activeBranchId).ending, 'crash')
+        assert.equal(await page.locator('.character-avatar').count(), 1)
+        await page.waitForFunction(() => {
+          const stats = window.__coopStats()
+          return (stats?.chickenScale ?? 1) < 0.6 && (stats?.chickenTilt ?? 0) > 1.35
+        }, null, { timeout: 6000 })
+        assert.ok((await page.evaluate(() => window.__coopStats())).chickenTilt > 1.35)
         await shot('conflict-05-cash-crash.png')
         console.log('CASH CRASH OK: 680 balance / 750 required / 70 shortfall / 11 days')
         break

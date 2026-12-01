@@ -1,13 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
-  ArrowLeft, Calculator, CalendarDays, Check, ChevronRight, CircleAlert, Clock3,
-  Eye, FastForward, GitCompareArrows, Heart, History, Home as HomeIcon, Leaf,
-  ListChecks, MessageCircleHeart, NotebookPen, PiggyBank, Play, RotateCcw,
-  Save, ShieldCheck, ShoppingBag, Sparkles, Ticket, Trash2, Utensils, WalletCards,
+  ArrowLeft, CalendarDays, Check, ChevronRight, CircleAlert, Clock3,
+  Eye, FastForward, GitCompareArrows, Heart, History, Leaf,
+  ListChecks, NotebookPen, Play, RotateCcw,
+  Save, ShieldCheck, ShoppingBag, Sparkles, Ticket, Trash2,
   Waves, X,
 } from 'lucide-react'
 import { ENDINGS, EVENT_MAP, MONTH, eventDate, shortDate } from '@/game/content'
-import { getBalance, getCurrentDay, getNextFixed, getOptionalRecords, getRemainingFixed, getSummary } from '@/game/model'
+import { getBalance, getCurrentDay, getOptionalRecords, getPurchaseStreak, getSummary } from '@/game/model'
 import { gameStore } from '@/game/store'
 import type { SfxId } from '@/game/audio'
 import type { Branch, DecisionCard, GameSnapshot } from '@/game/types'
@@ -21,9 +21,56 @@ function Amount({ value, signed = false }: { value: number; signed?: boolean }) 
   return <span className={value > 0 ? 'money positive' : value < 0 ? 'money negative' : 'money'}>{text} 元</span>
 }
 
-function RoleMark({ role }: { role: '节俭老丈人' | '唠叨丈母娘' | '发薪月旁白' }) {
-  const Icon = role === '节俭老丈人' ? Calculator : role === '唠叨丈母娘' ? MessageCircleHeart : Sparkles
-  return <span className={`role-mark ${role === '节俭老丈人' ? 'father' : role === '唠叨丈母娘' ? 'mother' : 'narrator'}`}><Icon size={20} /></span>
+function CharacterAvatar({ role }: { role: '节俭老丈人' | '唠叨丈母娘' | '发薪月旁白' }) {
+  if (role === '发薪月旁白') return <span className="narrator-avatar"><Sparkles size={30} /></span>
+  const father = role === '节俭老丈人'
+  return <svg className="character-svg" viewBox="0 0 88 88" role="img" aria-label={role}>
+    <circle cx="44" cy="44" r="42" fill={father ? '#F4E8BC' : '#F8D9CF'} />
+    <path d="M17 82c2-20 14-27 27-27s25 7 27 27" fill={father ? '#2F6D62' : '#D97963'} />
+    <circle cx="44" cy="38" r="22" fill="#F2C9A5" />
+    {father ? <>
+      <path d="M24 34c-1-19 10-25 21-25 9 0 17 4 20 13-7-5-13-6-19-5-9 1-13 7-22 17Z" fill="#D5D1C5" />
+      <path d="M25 30c-3 6-4 13-2 19l5-4 1-14m32-2 4 15-5 3-3-16" fill="#B7B3A8" />
+      <circle cx="35" cy="39" r="7" fill="#F8F4E8" stroke="#24443F" strokeWidth="2" />
+      <circle cx="54" cy="39" r="7" fill="#F8F4E8" stroke="#24443F" strokeWidth="2" />
+      <path d="M42 39h5M28 37l-5-2m38 2 5-2" stroke="#24443F" strokeWidth="2" />
+      <circle cx="36" cy="39" r="1.8" fill="#24443F" /><circle cx="53" cy="39" r="1.8" fill="#24443F" />
+      <path d="M38 52c4 3 9 3 13-1" fill="none" stroke="#9B5C4C" strokeWidth="2" strokeLinecap="round" />
+      <path d="M59 62l8 15" stroke="#E76F51" strokeWidth="4" strokeLinecap="round" />
+    </> : <>
+      <path d="M22 42c-5-21 5-33 22-33 18 0 28 14 23 35l-7 7 1-19c-11 2-20-2-26-8-4 8-5 15-4 23Z" fill="#5A4035" />
+      {[['25','23'],['34','15'],['47','13'],['59','20'],['65','31']].map(([cx,cy]) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="8" fill="#5A4035" />)}
+      <circle cx="35" cy="40" r="2" fill="#3D3531" /><circle cx="53" cy="40" r="2" fill="#3D3531" />
+      <path d="M31 34c3-2 6-2 9 0m6 0c3-2 6-2 9 0" fill="none" stroke="#5A4035" strokeWidth="2" strokeLinecap="round" />
+      <path d="M36 51c5 6 12 6 17 0" fill="#F8F4E8" stroke="#A6534C" strokeWidth="2" strokeLinejoin="round" />
+      <circle cx="24" cy="47" r="3" fill="#F4B942" /><circle cx="64" cy="47" r="3" fill="#F4B942" />
+      <path d="M29 65c8 6 21 7 30 0" fill="none" stroke="#F4B942" strokeWidth="3" />
+    </>}
+  </svg>
+}
+
+function TypewriterText({ text }: { text: string }) {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const [count, setCount] = useState(reduced ? text.length : 0)
+  useEffect(() => {
+    if (reduced) { setCount(text.length); return }
+    setCount(0)
+    let index = 0
+    const timer = window.setInterval(() => {
+      index++
+      setCount(index)
+      if (index >= text.length) window.clearInterval(timer)
+    }, 34)
+    return () => window.clearInterval(timer)
+  }, [text, reduced])
+  return <><span className="sr-only">{text}</span><span aria-hidden="true">{text.slice(0, count)}{count < text.length && <i className="type-cursor" />}</span></>
+}
+
+function CharacterDialogue({ role, text }: { role: '节俭老丈人' | '唠叨丈母娘' | '发薪月旁白'; text: string }) {
+  return <div className={`character-dialogue ${role === '节俭老丈人' ? 'father' : 'mother'}`}>
+    <div className="character-avatar"><CharacterAvatar role={role} /></div>
+    <div className="dialogue-bubble"><strong>{role}</strong><p><TypewriterText text={text} /></p></div>
+  </div>
 }
 
 function PageHeading({ eyebrow, title, description }: { eyebrow: string; title: string; description?: string }) {
@@ -91,24 +138,22 @@ function MapScreen({ playSound }: { playSound: (id: SfxId) => void }) {
   const branch = gameStore.getActiveBranch()!
   const next = gameStore.getNextEvent()
   const day = getCurrentDay(branch)
-  const balance = getBalance(branch)
-  const remaining = getRemainingFixed(branch)
-  const nextFixed = getNextFixed(branch)
   const summary = getSummary(branch)
   const inheritedCount = Object.keys(branch.inherited).length
+  const happyCount = branch.records.filter((record) => record.kind === 'optional' && record.amount < 0).length
   return <div className="screen map-screen">
     <div className="screen-topline"><span className="world-badge"><span />平行世界 · 第 {branch.number} 局</span><span className="date-label">2026 年 12 月 {day} 日</span></div>
-    <div className="balance-block"><span>当前模拟余额</span><strong>{money(balance)}<small>元</small></strong><span className="balance-sub">剩余固定支出 {money(remaining)} 元</span></div>
+    <div className="journey-block"><span>快乐探索进度</span><strong>12 月 {day} 日</strong><small>不用看账，先把这个月的故事玩下去。</small></div>
     <MonthRail currentDay={day} />
-    <div className="goal-row"><GoalPill icon={Ticket} label={summary.attended ? '演出已保留' : '12/12 演出'} done={summary.attended ? true : undefined} /><GoalPill icon={ShieldCheck} label="月底 300 元底线" /><GoalPill icon={Waves} label="看海 1,200 元" /></div>
+    <div className="goal-row"><GoalPill icon={Ticket} label={summary.attended ? '现场热爱已收藏' : '12/12 演出约定'} done={summary.attended ? true : undefined} /><GoalPill icon={ShieldCheck} label="把日子过好" /><GoalPill icon={Waves} label="看海心愿" /></div>
     {next ? <div className="next-event">
       <span className="eyebrow">下一站 · {shortDate(next.day)} {next.time}</span>
       <h2>{next.title}</h2><p>{next.trigger}</p>
-      <div className="next-fixed">{nextFixed ? <><CalendarDays size={17} />下一固定支出：{shortDate(nextFixed.day)} · {money(Math.abs(nextFixed.options[0].amount))} 元</> : <><Check size={17} />固定支出已全部覆盖</>}</div>
-      <button className="button primary large full" onClick={() => { playSound('ui'); gameStore.goToNextEvent() }}>前往这个事件<ChevronRight size={19} /></button>
+      <div className="next-fixed"><CalendarDays size={17} />日期到了，直接继续就好；记账在后台自动完成。</div>
+      <button className="button primary large full" onClick={() => { playSound('ui'); gameStore.goToNextEvent() }}>继续下一份快乐<ChevronRight size={19} /></button>
       {inheritedCount > 0 && <button className="button secondary full" onClick={() => { playSound('move'); gameStore.fastForward() }}><FastForward size={18} />沿用后续选择并快进<span className="button-note">保留 {inheritedCount} 项</span></button>}
-    </div> : <button className="button primary large full" onClick={() => gameStore.goToNextEvent()}>查看本月结算<ChevronRight size={19} /></button>}
-    <div className="micro-stats"><span><Utensils size={16} />已加点 {summary.upgrades} 次 · {summary.upgradeSpend} 元</span><span><ShoppingBag size={16} />已买商品 {summary.items} 件</span></div>
+    </div> : <button className="button primary large full" onClick={() => gameStore.goToNextEvent()}>查看本月结局<ChevronRight size={19} /></button>}
+    <div className="micro-stats"><span><Sparkles size={16} />已收藏 {happyCount} 个心动瞬间</span><span><RotateCcw size={16} />重开与回溯始终免费</span></div>
   </div>
 }
 
@@ -116,11 +161,9 @@ function EventScreen({ playSound }: { playSound: (id: SfxId) => void }) {
   const branch = gameStore.getActiveBranch()!
   const event = gameStore.getNextEvent()!
   const balance = getBalance(branch)
-  const remaining = getRemainingFixed(branch)
   return <div className="screen event-screen">
     <div className="screen-topline"><span className="world-badge"><span />{shortDate(event.day)} · {event.time}</span><span>{event.kind === 'fixed' ? '必要支出' : '可选消费'}</span></div>
     <PageHeading eyebrow={event.kind === 'fixed' ? '先把日子过好' : event.scene === 'coat' ? '黄鼠狼来了' : '这个月的一个小决定'} title={event.title} description={event.trigger} />
-    <div className="event-ledger"><div><span>选择前余额</span><strong>{money(balance)} 元</strong></div><div><span>尚未支付的固定支出</span><strong>{money(remaining)} 元</strong></div></div>
     <div className="option-list" role="group" aria-label={`${event.title}选项`}>
       {event.options.map((option, index) => {
         const after = balance + option.amount
@@ -128,8 +171,8 @@ function EventScreen({ playSound }: { playSound: (id: SfxId) => void }) {
         const purchase = event.kind === 'optional' && option.amount < 0
         const single = event.options.length === 1
         const visibleLabel = single ? '确认支付并继续' : option.label
-        return <button key={option.id} className={`option-card option-${index} ${purchase ? 'purchase' : 'choice'} ${single ? 'single' : ''}`} disabled={disabled} onClick={() => { playSound(purchase ? 'win' : 'ui'); gameStore.choose(event.id, option.id) }}>
-          <span className="option-key">{index + 1}</span><span className="option-copy"><strong>{visibleLabel}</strong><small>{option.description}</small>{purchase && <span className="purchase-prompt"><Sparkles size={14} />开心拿下，立即继续</span>}</span><span className="option-amount"><Amount value={option.amount} signed />{disabled && <small>余额不足</small>}<ChevronRight size={18} /></span>
+        return <button key={option.id} className={`option-card option-${index} ${purchase ? 'purchase' : 'choice'} ${single ? 'single' : ''}`} disabled={disabled} onClick={() => { if (purchase) navigator.vibrate?.(35); playSound(purchase ? 'win' : 'ui'); gameStore.choose(event.id, option.id) }}>
+          <span className="option-key">{index + 1}</span><span className="option-copy"><strong>{visibleLabel}</strong><small>{option.description}</small>{purchase && <span className="purchase-prompt"><Sparkles size={14} />开心拿下，立即继续</span>}</span><span className="option-amount"><span>{single ? '办好这件事' : purchase ? option.actionLabel : '就这样继续'}</span>{disabled && <small>暂时无法选择</small>}<ChevronRight size={18} /></span>
         </button>
       })}
     </div>
@@ -144,6 +187,8 @@ function FeedbackScreen({ playSound }: { playSound: (id: SfxId) => void }) {
   const next = gameStore.getNextEvent()
   const purchase = event.kind === 'optional' && feedback.amount < 0
   if (purchase) {
+    const chosenOption = event.options.find((option) => option.id === feedback.optionId)
+    const streak = getPurchaseStreak(gameStore.getActiveBranch()!)
     const title = event.scene === 'concert' ? <>购票成功，<br />演出心愿已锁定</>
       : event.scene === 'coat' ? <>购买成功，<br />喜欢的外套到手了</>
         : event.scene === 'upgrade' ? <>加点成功，<br />先享受这一口</> : <>购买成功，<br />这份喜欢到手了</>
@@ -152,11 +197,12 @@ function FeedbackScreen({ playSound }: { playSound: (id: SfxId) => void }) {
       <span className="success-medal"><Check size={34} /></span>
       <span className="eyebrow">购买成功 · 恭喜你</span>
       <h1>{title}</h1>
-      <p className="success-lead">{feedback.role}为你鼓掌：{feedback.text}</p>
-      <div className="success-receipt"><span><ShoppingBag size={20} />{event.shortTitle}</span><strong>{money(Math.abs(feedback.amount))} 元</strong></div>
-      <div className="success-note"><Sparkles size={17} />快乐已经兑现，先不用回到账页。继续往前，看看这个月还会遇到什么。</div>
-      <button className="button primary large full" autoFocus onClick={() => { playSound('win'); gameStore.continueAfterFeedback() }}>{next ? '继续下一件事' : '查看这个月的结局'}<ChevronRight size={19} /></button>
-      <span className="footnote">购买结果已写入模拟账本 · 发薪月可从顶部主动查看</span>
+      <CharacterDialogue role={feedback.role} text={feedback.text} />
+      <div className="joy-streak"><Sparkles size={20} /><strong>{streak > 1 ? `快乐连击 × ${streak}` : '快乐图鉴 + 1'}</strong><span>{streak > 1 ? '心动连续兑现，小鸡也越来越兴奋' : '第一份快乐已经收藏'}</span></div>
+      <div className="success-receipt"><span><ShoppingBag size={20} />{chosenOption?.reward ?? '本月快乐心愿'}</span><strong>快乐已到账</strong></div>
+      <div className="success-note"><Sparkles size={17} />快乐已经兑现，不用看账。继续往前，看看这个月还会遇到什么。</div>
+      <button className="button primary large full" autoFocus onClick={() => { playSound(feedback.crash ? 'hit' : 'win'); gameStore.continueAfterFeedback() }}>{next ? '继续下一份快乐' : '看看快乐把我带到哪'}<ChevronRight size={19} /></button>
+      <span className="footnote">心动瞬间已收藏 · 旅程会自动保存</span>
     </div>
   }
   const fixed = event.kind === 'fixed'
@@ -164,11 +210,11 @@ function FeedbackScreen({ playSound }: { playSound: (id: SfxId) => void }) {
     <span className="success-medal calm"><Check size={30} /></span>
     <span className="eyebrow">{fixed ? '必要支出已确认' : '这次选择已完成'}</span>
     <h1>{fixed ? '这一期，已经办妥' : '继续你的发薪月故事'}</h1>
-    <p className="success-lead">{feedback.role}：{feedback.text}</p>
-    <div className="success-receipt"><span>{fixed ? <ShieldCheck size={20} /> : <Leaf size={20} />}{event.shortTitle}</span><strong>{money(Math.abs(feedback.amount))} 元</strong></div>
+    <CharacterDialogue role={feedback.role} text={feedback.text} />
+    <div className="success-receipt"><span>{fixed ? <ShieldCheck size={20} /> : <Leaf size={20} />}{fixed ? '本期必要安排' : '本月这次选择'}</span><strong>{fixed ? '已办妥' : '已记录'}</strong></div>
     <div className="success-note"><Clock3 size={17} />{next ? <>下一件事：<strong>{shortDate(next.day)} {next.time} · {next.title}</strong></> : <>这个月的所有事件已处理，可以查看结局。</>}</div>
-    <button className="button primary large full" autoFocus onClick={() => { playSound(next ? 'move' : 'win'); gameStore.continueAfterFeedback() }}>{next ? '继续下一件事' : '查看月末结局'}<ChevronRight size={19} /></button>
-    <span className="footnote">事件：{eventDate(event)} · 当前余额不在此页展示，可在顶部主动查看发薪月</span>
+    <button className="button primary large full" autoFocus onClick={() => { playSound(next ? 'move' : 'win'); gameStore.continueAfterFeedback() }}>{next ? '继续下一份快乐' : '看看这个月的结局'}<ChevronRight size={19} /></button>
+    <span className="footnote">事件：{eventDate(event)} · 旅程已自动保存，回溯始终可用</span>
   </div>
 }
 
@@ -208,7 +254,7 @@ function CashCrashSettlement({ branch, playSound }: { branch: Branch; playSound:
     <div className="crash-hero"><div><span>当前模拟余额</span><strong>{money(crash.balance)} 元</strong></div><div><span>未来 14 天必要开支</span><strong>{money(crash.required)} 元</strong></div><div className="crash-shortfall"><span>确定缺口</span><strong>−{money(crash.shortfall)} 元</strong></div></div>
     <div className="days-warning"><Clock3 size={21} /><span><strong>这个月还剩 {crash.remainingMonthDays} 天。</strong>不是月底才需要钱；下一笔必要开支已经在日历上等你。</span></div>
     <div className="crash-list"><span className="section-label"><CalendarDays size={17} />接下来仍要支付</span>{crash.items.map((item) => <div key={`${item.date}-${item.label}`}><span>{item.date} · {item.label}</span><strong>{money(item.amount)} 元</strong></div>)}</div>
-    <div className="role-quote crash-quote"><RoleMark role="节俭老丈人" /><div><strong>节俭老丈人</strong><blockquote>刚才买到喜欢的东西，不需要后悔。现在我们把这条时间线倒回去，看看哪一笔可以让快乐和生活都留下来。</blockquote></div></div>
+    <div className="crash-dialogue"><CharacterDialogue role="节俭老丈人" text="刚才买到喜欢的东西，不需要后悔。现在我们把这条时间线倒回去，看看哪一笔可以让快乐和生活都留下来。" /></div>
     <div className="settlement-actions">
       <button className="button primary large full" onClick={() => { playSound('ui'); gameStore.openRewind() }}><RotateCcw size={19} />回到一个消费决定前</button>
       <div className="button-grid"><button className="button secondary" onClick={() => gameStore.openReplay()}><History size={18} />查看消费轨迹</button><button className="button secondary" onClick={() => { playSound('move'); gameStore.restartMonth() }}><Play size={18} />从月初重开</button></div>

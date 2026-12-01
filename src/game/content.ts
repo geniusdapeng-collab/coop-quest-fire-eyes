@@ -40,7 +40,7 @@ export const EVENTS: EventDef[] = ([
     detail: '加点会即时扣 20 元；原套餐不扣款，也不会被包装成“现实省钱”。',
     options: [
       {
-        id: 'buy', label: '加 20 元，升级这份快乐', description: '更丰盛的套餐现在到手，给今天加一点满足。', amount: -20,
+        id: 'buy', label: '加 20 元，升级这份快乐', description: '更丰盛的套餐现在到手，给今天加一点满足。', amount: -20, actionLabel: '马上获得这份快乐', reward: '快乐升级餐',
         feedback: '恭喜你把这个小愿望变成热乎乎的一餐，快乐现在就到。',
         role: '唠叨丈母娘',
       },
@@ -69,7 +69,7 @@ export const EVENTS: EventDef[] = ([
     kind: 'optional', scene: 'stand', detail: '买了会解决视频通话不稳的问题；不买则余额不变，但旧支架仍然损坏。',
     options: [
       {
-        id: 'buy', label: '140 元，马上解放双手', description: '把摇晃和手持都留在昨天，现在升级桌面体验。', amount: -140,
+        id: 'buy', label: '140 元，马上解放双手', description: '把摇晃和手持都留在昨天，现在升级桌面体验。', amount: -140, actionLabel: '马上解放双手', reward: '自在桌面时光',
         feedback: '恭喜你把舒适角度带回了家，接下来的每次视频都更自在。',
         role: '节俭老丈人',
       },
@@ -92,12 +92,12 @@ export const EVENTS: EventDef[] = ([
     kind: 'optional', scene: 'concert', detail: '买票会在 12 月 12 日参加演出；不买会保留 480 元，但固定心愿缺席。',
     options: [
       {
-        id: 'buy', label: '480 元，锁定我的现场席位', description: '和朋友一起赴约，把这一晚收进自己的记忆。', amount: -480,
+        id: 'buy', label: '480 元，锁定我的现场席位', description: '和朋友一起赴约，把这一晚收进自己的记忆。', amount: -480, actionLabel: '马上去看演唱会', reward: '12 月 12 日现场席位',
         feedback: '恭喜你锁定了现场席位，12 月 12 日的热爱已经有了着落。',
         role: '唠叨丈母娘',
       },
       {
-        id: 'skip', label: '这次先不去现场', description: '保留 480 元，固定心愿将缺席。', amount: 0,
+        id: 'skip', label: '这次先不去现场', description: '把这次约定留在故事里，等待下一次现场。', amount: 0,
         feedback: '480 元留下了，演出也会错过。我不替你判输赢，月底再看这个取舍合不合适。',
         role: '节俭老丈人',
       },
@@ -109,7 +109,7 @@ export const EVENTS: EventDef[] = ([
     kind: 'optional', scene: 'storage', detail: '已有替代物是已知事实；买或不买都不会触发道德评分。',
     options: [
       {
-        id: 'buy', label: '凑单 140 元，带走整洁方案', description: '赶上满减，多一只备用，让整理更轻松。', amount: -140,
+        id: 'buy', label: '凑单 140 元，带走整洁方案', description: '赶上满减，多一只备用，让整理更轻松。', amount: -140, actionLabel: '马上拥有整洁空间', reward: '整洁收纳空间',
         feedback: '恭喜你把新的收纳空间带回家了，下一次整理会更轻松。',
         role: '唠叨丈母娘',
       },
@@ -132,7 +132,7 @@ export const EVENTS: EventDef[] = ([
     kind: 'optional', scene: 'coat', detail: '立即买会扣 900 元；冷静满 24 小时后回访；放回去则不再提醒。',
     options: [
       {
-        id: 'buy', label: '立即拿下，把心动穿在身上', description: '现在支付 900 元，让喜欢真正成为这个冬天的一部分。', amount: -900,
+        id: 'buy', label: '立即拿下，把心动穿在身上', description: '让喜欢真正成为这个冬天的一部分，现在就把心动穿回家。', amount: -900, actionLabel: '马上穿上这份心动', reward: '冬季心动外套',
         feedback: '恭喜你把心动外套穿回了家，这个冬天多了一份期待。',
         role: '节俭老丈人',
       },
@@ -142,7 +142,7 @@ export const EVENTS: EventDef[] = ([
         role: '节俭老丈人',
       },
       {
-        id: 'skip', label: '把外套放回去', description: '本次不买，保留 900 元，不再回访。', amount: 0,
+        id: 'skip', label: '把外套放回去', description: '这次先不穿它，把心动留给下一次相遇。', amount: 0,
         feedback: '外套放回去了，900 元留在这个月。下个月若还喜欢，也允许重新选择。',
         role: '唠叨丈母娘',
       },
@@ -155,12 +155,12 @@ export const EVENTS: EventDef[] = ([
     detail: '买与放回都能获得平和反馈；此后不再催促。',
     options: [
       {
-        id: 'buy', label: '最后机会，确认 900 元带回家', description: '把一天的喜欢变成真正拥有，现在完成订单。', amount: -900,
+        id: 'buy', label: '最后机会，把心动带回家', description: '把一天的喜欢变成真正拥有，现在完成这次心愿。', amount: -900, actionLabel: '马上拥有心动外套', reward: '冬季心动外套',
         feedback: '恭喜你抓住了仍然喜欢的东西，这件外套终于属于你了。',
         role: '节俭老丈人',
       },
       {
-        id: 'skip', label: '这次先放下外套', description: '不支付 900 元，把这笔钱继续留给看海。', amount: 0,
+        id: 'skip', label: '这次先放下外套', description: '继续看海的故事，让心动停在今天。', amount: 0,
         feedback: '这次你把 900 元留给了看海。不是外套不好，是你选了更想先完成的事。',
         role: '唠叨丈母娘',
       },
@@ -178,7 +178,7 @@ export const EVENTS: EventDef[] = ([
     kind: 'optional', scene: 'cup', detail: '不买只代表本局没有这笔支出，不产生现实节省或收益。',
     options: [
       {
-        id: 'buy', label: '140 元，让温暖每天跟着我', description: '现在带走新保温杯，下一口热饮出门也能享受。', amount: -140,
+        id: 'buy', label: '让温暖每天跟着我', description: '现在带走新保温杯，下一口热饮出门也能享受。', amount: -140, actionLabel: '马上把温暖带在身边', reward: '冬日随身温暖',
         feedback: '恭喜你把随身温暖安排上了，冬日出门多了一件值得期待的小事。',
         role: '唠叨丈母娘',
       },

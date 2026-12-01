@@ -32,6 +32,8 @@ export interface OptionDef {
   label: string
   description: string
   amount: number
+  actionLabel?: string
+  reward?: string
   feedback: string
   role: '节俭老丈人' | '唠叨丈母娘' | '发薪月旁白'
 }

@@ -30,7 +30,7 @@ export class AudioSystem {
   private musicOsc: OscillatorNode | null = null;
   private harmonyOsc: OscillatorNode | null = null;
   private musicGain: GainNode | null = null;
-  private mood: 'calm' | 'tension' | 'celebrate' = 'calm';
+  private mood: 'calm' | 'tension' | 'celebrate' | 'crash' = 'calm';
   private disposed = false;
   muted = false;
 
@@ -137,13 +137,14 @@ export class AudioSystem {
     this.setMood(this.mood);
   }
 
-  setMood(mood: 'calm' | 'tension' | 'celebrate'): void {
+  setMood(mood: 'calm' | 'tension' | 'celebrate' | 'crash'): void {
     this.mood = mood;
     const ctx = this.ctx;
     if (!ctx || !this.musicOsc || !this.harmonyOsc || !this.musicGain) return;
-    const [base, harmony, level] = mood === 'tension'
-      ? [103.83, 155.56, 0.018]
-      : mood === 'celebrate' ? [130.81, 196, 0.032] : [110, 164.81, 0.025];
+    const [base, harmony, level] = mood === 'crash'
+      ? [65.41, 98, 0.012]
+      : mood === 'tension' ? [103.83, 155.56, 0.018]
+        : mood === 'celebrate' ? [130.81, 196, 0.032] : [110, 164.81, 0.025];
     this.musicOsc.frequency.setTargetAtTime(base, ctx.currentTime, 0.35);
     this.harmonyOsc.frequency.setTargetAtTime(harmony, ctx.currentTime, 0.35);
     this.musicGain.gain.setTargetAtTime(level, ctx.currentTime, 0.35);

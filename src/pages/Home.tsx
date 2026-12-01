@@ -61,9 +61,10 @@ export default function Home() {
 
   useEffect(() => {
     const branch = snapshot.branches.find((item) => item.id === snapshot.activeBranchId)
+    const crashing = branch?.ending === 'crash' && snapshot.screen === 'settlement'
     const celebrating = branch?.ending === 'double' && ['settlement', 'compare'].includes(snapshot.screen)
     const tension = snapshot.screen === 'event' && gameStore.getNextEvent()?.scene === 'coat'
-    audioRef.current?.setMood(celebrating ? 'celebrate' : tension ? 'tension' : 'calm')
+    audioRef.current?.setMood(crashing ? 'crash' : celebrating ? 'celebrate' : tension ? 'tension' : 'calm')
   }, [snapshot])
 
   const playSound = (id: SfxId): void => {
@@ -104,6 +105,7 @@ export default function Home() {
         if (current && option && branch) {
           const before = branch.records[branch.records.length - 1]?.after ?? 0
           if (current.kind === 'fixed' || before + option.amount >= 0) {
+            if (current.kind === 'optional' && option.amount < 0) navigator.vibrate?.(35)
             playSound(current.kind === 'optional' && option.amount < 0 ? 'win' : 'ui')
             gameStore.choose(current.id, option.id)
           }
@@ -123,7 +125,7 @@ export default function Home() {
       <div className="topbar-brand"><span className="mini-brand"><SparkleMark /></span><strong>小鸡下蛋</strong><span className="demo-badge">纯模拟原型</span></div>
       <div className="topbar-actions">
         {installPrompt && <button className="icon-button labeled" onClick={async () => { await installPrompt.prompt(); await installPrompt.userChoice; setInstallPrompt(null) }} title="安装到主屏幕"><Download size={17} /><span>安装</span></button>}
-        {inGame && active?.status === 'playing' && !['map', 'paused'].includes(snapshot.screen) && <button className="icon-button" aria-label="查看发薪月" title="主动查看发薪月余额与日历" onClick={() => gameStore.openMap()}><CalendarDays size={19} /></button>}
+        {inGame && active?.status === 'playing' && !['map', 'paused'].includes(snapshot.screen) && <button className="icon-button" aria-label="查看发薪月" title="查看旅程日历与心动进度" onClick={() => gameStore.openMap()}><CalendarDays size={19} /></button>}
         <button className="icon-button" aria-label={muted ? '开启声音' : '静音'} title={muted ? '开启声音' : '静音'} onClick={() => { const next = audioRef.current?.toggleMute() ?? false; setMuted(next); if (!next) beginAudio() }}>{muted ? <VolumeX size={19} /> : <Volume2 size={19} />}</button>
         {inGame && snapshot.screen !== 'paused' && <button className="icon-button" aria-label="暂停游戏" title="暂停游戏（Esc）" onClick={() => gameStore.pause()}><Pause size={19} /></button>}
       </div>
