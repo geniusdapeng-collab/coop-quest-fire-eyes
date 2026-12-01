@@ -20,7 +20,7 @@ export const MONTH = {
 const upgradeDays = [2, 4, 7, 9, 11, 14, 16, 18, 21, 23, 25, 28, 29, 30, 31]
 export const A_UPGRADE_DAYS = new Set([2, 7, 14, 18, 25, 29])
 
-const FOOD_VARIANTS: FoodVariant[] = [
+const RAW_FOOD_VARIANTS: FoodVariant[] = [
   { day: 2, key: 'upgrade', name: '脆皮烧肉双蛋饭', alt: '暖光下热气腾腾的脆皮烧肉双蛋饭', scenario: '脆皮会爆汁，溏心蛋刚化开。今天第一口就吃热乎的。', tags: ['脆皮会爆汁', '溏心蛋刚化开'], merchant: '巷口热气食堂', delivery: '下单后 8 分钟出餐', stock: '当前时段可点' },
   { day: 4, key: 'noodles', name: '辣油牛肉汤面', alt: '红油亮泽的辣油牛肉汤面', scenario: '第一口辣得冒汗，热汤一路暖到胃里。', tags: ['第一口辣得冒汗', '热汤暖到胃里'], merchant: '一碗热汤面馆', delivery: '下单后 10 分钟出餐', stock: '今日牛肉足量' },
   { day: 7, key: 'burger', name: '爆浆芝士炸鸡堡', alt: '芝士拉丝的爆浆炸鸡堡配冰饮', scenario: '咬开就是流心，周五晚上先快乐。', tags: ['咬开就是流心', '周五晚上先快乐'], merchant: '深夜炸鸡铺', delivery: '下单后 12 分钟出餐', stock: '热柜现货 9 份' },
@@ -37,6 +37,8 @@ const FOOD_VARIANTS: FoodVariant[] = [
   { day: 30, key: 'bbq', name: '香辣冒菜一人锅', alt: '热气翻滚的香辣冒菜一人锅', scenario: '月底也要吃得热闹，每一筷都冒气。', tags: ['月底也要吃得热闹', '每一筷都冒气'], merchant: '炭火气羊排串', delivery: '下单后 13 分钟出餐', stock: '冒菜底料余 7 份' },
   { day: 31, key: 'taro', name: '深夜治愈关东煮', alt: '热汤里的萝卜、鱼丸与深夜关东煮', scenario: '萝卜吸满热汤，为这一年好好收尾。', tags: ['萝卜吸满热汤', '为这一年好好收尾'], merchant: '芋泥厚乳茶', delivery: '下单后 6 分钟可取', stock: '深夜热汤满格' },
 ]
+
+export const FOOD_VARIANTS = RAW_FOOD_VARIANTS.map((item) => ({ ...item, theme: 'eat' as const, priceTier: 'micro' as const, price: 20 }))
 
 function foodFor(day: number): FoodVariant {
   const food = FOOD_VARIANTS.find((item) => item.day === day)
@@ -68,7 +70,7 @@ export const EVENTS: EventDef[] = ([
       kind: 'optional',
       scene: 'upgrade',
       detail: `${food.name}会即时扣 20 元；原套餐不扣款，也不会被包装成“现实省钱”。`,
-      food,
+      food: { ...food, theme: 'eat', priceTier: 'micro', price: 20 },
       options: [
         {
           id: 'buy', label: `来一份${food.name}`, description: `${food.tags[0]}，${food.tags[1]}。`, amount: -20, actionLabel: `马上吃到${food.name}`, reward: food.name,
@@ -99,6 +101,7 @@ export const EVENTS: EventDef[] = ([
     id: 'stand-06', day: 6, time: '20:00', title: '140 元，解放双手', shortTitle: '手机支架 140 元',
     trigger: '视频、追剧、下厨，都给手机一个好角度。',
     kind: 'optional', scene: 'stand', detail: '买了会解决视频通话不稳的问题；不买则余额不变，但旧支架仍然损坏。',
+    food: { day: 6, key: 'stand', name: '解放双手手机支架', alt: '解放双手的桌面手机支架', scenario: '让手机先立起来，双手轻松一点。', tags: ['解放双手', '桌面好角度'], merchant: '稳稳数码生活馆', delivery: '12 月 8 日送达', stock: '现货 23 件', theme: 'live', priceTier: 'daily', price: 140 },
     options: [
       {
         id: 'buy', label: '140 元，马上解放双手', description: '把摇晃和手持都留在昨天，现在升级桌面体验。', amount: -140, actionLabel: '马上解放双手', reward: '自在桌面时光',
@@ -122,6 +125,7 @@ export const EVENTS: EventDef[] = ([
     id: 'concert-10', day: 10, time: '20:00', title: '480 元，去现场热爱', shortTitle: '演出票 480 元',
     trigger: '和朋友，把 12 月 12 日变成共同回忆。',
     kind: 'optional', scene: 'concert', detail: '买票会在 12 月 12 日参加演出；不买会保留 480 元，但固定心愿缺席。',
+    food: { day: 10, key: 'concert', name: '好友现场演出票', alt: '和朋友一起去的现场演出票', scenario: '把 12 月 12 日留给共同热爱。', tags: ['好友现场局', '共同热爱'], merchant: '现场星球票务', delivery: '12 月 11 日 20:00 前出票', stock: '连座余量充足', theme: 'play', priceTier: 'wish', price: 480 },
     options: [
       {
         id: 'buy', label: '480 元，锁定我的现场席位', description: '和朋友一起赴约，把这一晚收进自己的记忆。', amount: -480, actionLabel: '马上去看演唱会', reward: '12 月 12 日现场席位',
@@ -139,6 +143,7 @@ export const EVENTS: EventDef[] = ([
     id: 'storage-16', day: 16, time: '21:00', title: '140 元，收纳清爽生活', shortTitle: '收纳箱 140 元',
     trigger: '赶上满减，把整洁和从容一起带回家。',
     kind: 'optional', scene: 'storage', detail: '已有替代物是已知事实；买或不买都不会触发道德评分。',
+    food: { day: 16, key: 'storage', name: '清爽收纳箱', alt: '让房间更清爽的收纳箱', scenario: '让杂物各就各位，回家先松一口气。', tags: ['杂物各就各位', '回家先松口气'], merchant: '有序收纳研究所', delivery: '12 月 18 日送达', stock: '现货 41 件', theme: 'live', priceTier: 'daily', price: 140 },
     options: [
       {
         id: 'buy', label: '凑单 140 元，带走整洁方案', description: '赶上满减，多一只备用，让整理更轻松。', amount: -140, actionLabel: '马上拥有整洁空间', reward: '整洁收纳空间',
@@ -162,6 +167,7 @@ export const EVENTS: EventDef[] = ([
     id: 'coat-20', day: 20, time: '20:00', title: '900 元，穿上这份心动', shortTitle: '外套 900 元',
     trigger: '这个冬天，让喜欢真正属于你。',
     kind: 'optional', scene: 'coat', detail: '立即买会扣 900 元；冷静满 24 小时后回访；放回去则不再提醒。',
+    food: { day: 20, key: 'coat', name: '冬季心动外套', alt: '精品店暖光中的冬季心动外套', scenario: '这个冬天，让喜欢真正属于你。', tags: ['冬季心动款', '把喜欢穿上身'], merchant: '冬岛衣橱', delivery: '12 月 23 日送达', stock: '当前尺码余 7 件', theme: 'wear', priceTier: 'premium', price: 900 },
     options: [
       {
         id: 'buy', label: '立即拿下，把心动穿在身上', description: '让喜欢真正成为这个冬天的一部分，现在就把心动穿回家。', amount: -900, actionLabel: '马上穿上这份心动', reward: '冬季心动外套',
@@ -184,6 +190,7 @@ export const EVENTS: EventDef[] = ([
     id: 'coat-follow-21', day: 21, time: '20:00', title: '最后 2 小时，别再错过心动', shortTitle: '外套最后决定',
     trigger: '还喜欢，就把它带回家。',
     kind: 'optional', scene: 'coat', conditionalOn: { eventId: 'coat-20', optionId: 'wait' },
+    food: { day: 21, key: 'coat', name: '冬季心动外套', alt: '精品店暖光中的冬季心动外套', scenario: '这个冬天，让喜欢真正属于你。', tags: ['冬季心动款', '把喜欢穿上身'], merchant: '冬岛衣橱', delivery: '12 月 23 日送达', stock: '当前尺码余 7 件', theme: 'wear', priceTier: 'premium', price: 900 },
     detail: '买与放回都能获得平和反馈；此后不再催促。',
     options: [
       {
@@ -208,6 +215,7 @@ export const EVENTS: EventDef[] = ([
     id: 'cup-26', day: 26, time: '20:00', title: '140 元，把温暖带出门', shortTitle: '保温杯 140 元',
     trigger: '下一口热饮，出门也刚刚好。',
     kind: 'optional', scene: 'cup', detail: '不买只代表本局没有这笔支出，不产生现实节省或收益。',
+    food: { day: 26, key: 'cup', name: '冬日随身保温杯', alt: '冬日窗边的绿色保温杯', scenario: '下一口热饮，出门也刚刚好。', tags: ['温暖随身', '出门热乎'], merchant: '暖行器物社', delivery: '12 月 29 日送达', stock: '森林绿余 18 件', theme: 'beauty', priceTier: 'daily', price: 140 },
     options: [
       {
         id: 'buy', label: '让温暖每天跟着我', description: '现在带走新保温杯，下一口热饮出门也能享受。', amount: -140, actionLabel: '马上把温暖带在身边', reward: '冬日随身温暖',
@@ -235,7 +243,15 @@ export const PRODUCT_MEDIA: Partial<Record<SceneKind, { src: string; alt: string
 }
 
 export function productMediaFor(event: EventDef): { src: string; alt: string } | undefined {
-  if (event.food) return { src: event.food.key === 'upgrade' ? '/products/upgrade.webp' : `/products/food-${event.food.key}.webp`, alt: event.food.alt }
+  if (event.food) {
+    const foodAssetKeys = new Set(['noodles', 'curry', 'burger', 'bbq', 'hotpot', 'taro'])
+    const src = event.food.key === 'upgrade'
+      ? '/products/upgrade.webp'
+      : foodAssetKeys.has(event.food.key)
+        ? `/products/food-${event.food.key}.webp`
+        : `/products/${event.food.key}.webp`
+    return { src, alt: event.food.alt }
+  }
   return PRODUCT_MEDIA[event.scene]
 }
 

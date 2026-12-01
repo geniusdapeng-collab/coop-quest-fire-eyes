@@ -1,4 +1,5 @@
 import { A_UPGRADE_DAYS, ENDINGS, EVENTS, EVENT_MAP, FUTURE_BASIC_LIFE, MONTH } from './content'
+import { getHighTierVariant, getMicroBatch } from './product-library'
 import type { Branch, BranchSummary, CashCrash, DecisionRecord, EndingCode, EventDef, OptionDef, ShoppingBreakdown, ShoppingBreakdownItem } from './types'
 
 export function nowIso(): string {
@@ -13,10 +14,10 @@ export function initialRecord(): DecisionRecord {
   }
 }
 
-export function createBranch(id: string, number: number, parentId: string | null = null): Branch {
+export function createBranch(id: string, number: number, parentId: string | null = null, librarySeed = 1): Branch {
   const timestamp = nowIso()
   return {
-    id, number, parentId, rewindEventId: null,
+    id, number, parentId, librarySeed, rewindEventId: null,
     decisions: { 'salary-01': 'receive' }, inherited: {}, records: [initialRecord()],
     status: 'playing', ending: null, settledDay: null, deficitAmount: 0,
     deficitEventTitle: null, crash: null, createdAt: timestamp, updatedAt: timestamp,
@@ -25,6 +26,41 @@ export function createBranch(id: string, number: number, parentId: string | null
 
 export function getBalance(branch: Branch): number {
   return branch.records[branch.records.length - 1]?.after ?? 0
+}
+
+export function resolveEvent(event: EventDef, branch: Branch): EventDef {
+  const seed = branch.librarySeed ?? 1
+  if (seed === 1) return event
+  const variant = event.scene === 'upgrade'
+    ? getMicroBatch(seed).find((item) => item.day === event.day)
+    : event.scene === 'stand'
+      ? getHighTierVariant(seed, 'daily')
+      : event.scene === 'concert'
+        ? getHighTierVariant(seed, 'wish')
+        : event.scene === 'coat'
+          ? getHighTierVariant(seed, 'premium')
+          : null
+  if (!variant) return event
+  return {
+    ...event,
+    title: variant.name,
+    trigger: variant.scenario,
+    food: variant,
+    options: event.options.map((option) => option.id === 'buy'
+      ? {
+        ...option,
+        label: variant.orderLabel,
+        description: variant.tags.join('，'),
+        actionLabel: variant.orderAction,
+        reward: variant.name,
+        feedback: variant.successText,
+      }
+      : option),
+  }
+}
+
+export function resolveEventById(eventId: string, branch: Branch): EventDef {
+  return resolveEvent(getEventOrThrow(eventId), branch)
 }
 
 export function isEventAvailable(branch: Branch, event: EventDef): boolean {
@@ -162,7 +198,7 @@ export function getShoppingBreakdown(branch: Branch): ShoppingBreakdown {
   }
 }
 
-export function createRewindBranch(source: Branch, eventId: string, id: string, number: number): Branch | null {
+export function createRewindBranch(source: Branch, eventId: string, id: string, number: number, librarySeed = source.librarySeed): Branch | null {
   const recordIndex = source.records.findIndex((record) => record.eventId === eventId && record.kind === 'optional')
   if (recordIndex < 0) return null
   const before = source.records.slice(0, recordIndex)
@@ -173,7 +209,7 @@ export function createRewindBranch(source: Branch, eventId: string, id: string, 
   for (const record of after) inherited[record.eventId] = record.optionId
   const timestamp = nowIso()
   return {
-    id, number, parentId: source.id, rewindEventId: eventId,
+    id, number, parentId: source.id, librarySeed, rewindEventId: eventId,
     decisions, inherited, records: before,
     status: 'playing', ending: null, settledDay: null, deficitAmount: 0,
     deficitEventTitle: null, crash: null, createdAt: timestamp, updatedAt: timestamp,

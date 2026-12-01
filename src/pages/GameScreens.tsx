@@ -3,7 +3,7 @@ import {
   ArrowLeft, CalendarDays, Check, ChevronRight, CircleAlert, Clock3,
   Eye, FastForward, GitCompareArrows, Heart, History, Leaf,
   ListChecks, Medal, NotebookPen, Play, RotateCcw,
-  Save, ShieldCheck, ShoppingBag, Sparkles, Ticket, Trash2,
+  Save, ShieldCheck, ShoppingBag, Sparkles, Ticket, Trash2, Shuffle,
   Waves, X,
 } from 'lucide-react'
 import { BATTLE_COPY, ENDINGS, EVENT_MAP, MONTH, PRODUCT_DETAILS, PRODUCT_MEDIA, eventDate, productMediaFor, shortDate } from '@/game/content'
@@ -150,7 +150,7 @@ function EggIcon() {
   return <span className="egg-icon"><Sparkles size={23} /></span>
 }
 
-function OnboardingScreen({ playSound }: { playSound: (id: SfxId) => void }) {
+function OnboardingScreen({ playSound, onLibrary }: { playSound: (id: SfxId) => void; onLibrary: () => void }) {
   return <div className="screen onboarding-screen">
     <PageHeading eyebrow="开局前，只约定三件事" title="你的 12 月，从 6,000 元开始" description="所有数字都是虚构演练；不会连接或修改你的真实账户。" />
     <div className="opening-balance"><span>12 月 1 日 09:00 到账</span><strong>6,000 <small>元</small></strong></div>
@@ -161,6 +161,7 @@ function OnboardingScreen({ playSound }: { playSound: (id: SfxId) => void }) {
     </div>
     <div className="obligation-strip"><span>12/03 · 350</span><span>12/05 · 2,400</span><span>12/10 · 400</span><span>12/17 · 350</span><span>12/24 · 400</span></div>
     <button className="button primary large full" onClick={() => { playSound('pickup'); gameStore.confirmNewMonth() }}>收下 6,000 元，进入 12 月<ChevronRight size={19} /></button>
+    <button className="button secondary full" onClick={() => { playSound('ui'); onLibrary() }}><Shuffle size={17} />生活游戏库 · 换一批心动商品</button>
     <button className="button ghost full" onClick={() => gameStore.saveAndExit()}><ArrowLeft size={17} />返回</button>
   </div>
 }
@@ -282,9 +283,10 @@ function EventScreen({ playSound }: { playSound: (id: SfxId) => void }) {
         const selected = option.id === selectedId
         const media = purchase ? productMediaFor(event) : undefined
         return <div className="option-shell" key={option.id}>
-          <button role="radio" aria-checked={selected} className={`option-card ${single ? 'single' : purchase ? 'purchase' : 'choice'} ${selected ? 'selected' : ''}`} disabled={disabled} onClick={() => { setSelectedId(option.id); playSound('ui') }}>
+          <button role="radio" aria-checked={selected} className={`option-card ${single ? 'single' : purchase ? 'purchase' : 'choice'} ${selected ? 'selected' : ''} ${purchase && media ? 'with-media' : ''}`} disabled={disabled} onClick={() => { setSelectedId(option.id); playSound('ui') }}>
             <span className="selection-dot" aria-hidden="true">{selected && <Check size={15} />}</span>
             <span className="option-copy"><strong>{single ? '本期必要安排' : option.label}</strong><small>{option.description}</small>{purchase && <span className="purchase-prompt"><Sparkles size={14} />开心拿下，立即继续</span>}</span>
+            {purchase && media && <span className="option-thumb" aria-hidden="true"><img src={media.src} alt="" loading="lazy" decoding="async" /></span>}
           </button>
           {purchase && media && <button type="button" className="product-detail" onClick={() => gameStore.openProductDetail(event.id)} aria-label={`${media.alt}：查看模拟推广详情`} title="进入模拟商品详情；不代表真实购买或商业合作"><span>推广</span>查看详情<Eye size={13} /></button>}
         </div>
@@ -339,10 +341,18 @@ function FeedbackScreen({ playSound }: { playSound: (id: SfxId) => void }) {
 
 function ProductDetailScreen({ playSound }: { playSound: (id: SfxId) => void }) {
   const snapshot = gameStore.getSnapshot()
-  const event = EVENT_MAP.get(snapshot.detailEventId!)!
+  const event = gameStore.getEventById(snapshot.detailEventId!)
   const baseDetail = PRODUCT_DETAILS[event.scene]!
   const detail = event.food
-    ? { ...baseDetail, merchant: event.food.merchant, delivery: event.food.delivery, stock: event.food.stock, orderAction: `下单来一份${event.food.name}` }
+    ? {
+      ...baseDetail,
+      merchant: event.food.merchant,
+      delivery: event.food.delivery,
+      stock: event.food.stock,
+      orderAction: event.food.orderAction ?? `下单来一份${event.food.name}`,
+      ...(event.food.originalPrice ? { originalPrice: event.food.originalPrice } : {}),
+      ...(event.food.promotion ? { promotion: event.food.promotion } : {}),
+    }
     : baseDetail
   const branch = gameStore.getActiveBranch()!
   const disabled = getBalance(branch) < detail.price
@@ -374,8 +384,8 @@ function ProductDetailScreen({ playSound }: { playSound: (id: SfxId) => void }) 
 }
 
 function PurchaseBattleScreen({ playSound }: { playSound: (id: SfxId) => void }) {
-  const event = EVENT_MAP.get(gameStore.getSnapshot().detailEventId!)!
-  const copy = event.food
+  const event = gameStore.getEventById(gameStore.getSnapshot().detailEventId!)
+  const copy = event.scene === 'upgrade' && event.food
     ? {
       father: `手先停一下！${event.food.name}听起来就香，可“只要 20 元”也不是免单理由。今天这份快乐，到底是你真想吃，还是被香味牵着走？`,
       friend: `${event.food.tags.join('，')}，画面都出来了。忙成这样，认真吃点好的不过分。想清楚就吃，我站你这边。`,
@@ -602,10 +612,10 @@ function DecisionCardItem({ card, snapshot, deleting, onDeleteAsk, onDeleteCance
   </article>
 }
 
-export function GameScreen({ snapshot, onNew, playSound }: { snapshot: GameSnapshot; onNew: () => void; playSound: (id: SfxId) => void }) {
+export function GameScreen({ snapshot, onNew, playSound, onLibrary }: { snapshot: GameSnapshot; onNew: () => void; playSound: (id: SfxId) => void; onLibrary: () => void }) {
   switch (snapshot.screen) {
     case 'title': return <TitleScreen snapshot={snapshot} onNew={onNew} playSound={playSound} />
-    case 'onboarding': return <OnboardingScreen playSound={playSound} />
+    case 'onboarding': return <OnboardingScreen playSound={playSound} onLibrary={onLibrary} />
     case 'map': return <MapScreen playSound={playSound} />
     case 'event': return <EventScreen key={gameStore.getNextEvent()?.id} playSound={playSound} />
     case 'feedback': return <FeedbackScreen playSound={playSound} />

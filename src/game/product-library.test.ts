@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest'
+import { FOOD_VARIANTS, productMediaFor } from './content'
+import { EVENT_MAP } from './content'
+import { getBudgetProfile, getHighTierVariant, getMicroBatch, HIGH_TIER_LIBRARY, LIFE_THEMES, MICRO_LIBRARY } from './product-library'
+import { GameStore } from './store'
+import { routeOption } from './model'
+
+function names(seed: number): string[] {
+  return getMicroBatch(seed).map((item) => item.name)
+}
+
+describe('生活游戏库', () => {
+  it('主题和预算档位完整', () => {
+    expect(Object.keys(LIFE_THEMES)).toEqual(['eat', 'drink', 'wear', 'live', 'move', 'play', 'learn', 'beauty'])
+    expect(FOOD_VARIANTS.every((item) => item.theme && item.priceTier)).toBe(true)
+    expect(getBudgetProfile(2000).tiers).toEqual(['micro'])
+    expect(getBudgetProfile(4000).tiers).toEqual(['micro', 'daily'])
+    expect(getBudgetProfile(6000).tiers).toEqual(['micro', 'daily', 'wish'])
+    expect(getBudgetProfile(12000).tiers).toEqual(['micro', 'daily', 'wish', 'premium'])
+    expect(getBudgetProfile(6000).maxTicket).toBe(700)
+  })
+
+  it('批次确定、内容跨主题且微心动价格固定', () => {
+    const first = getMicroBatch(2)
+    const second = getMicroBatch(2)
+    const third = getMicroBatch(3)
+    expect(names(2)).toEqual(second.map((item) => item.name))
+    expect(names(2)).not.toEqual(names(3))
+    expect(first).toHaveLength(15)
+    expect(new Set(first.map((item) => item.name)).size).toBe(15)
+    expect(new Set(first.map((item) => item.theme)).size).toBeGreaterThan(4)
+    expect(first.every((item) => item.price === 20)).toBe(true)
+  })
+
+  it('素材键只使用已打包图片', () => {
+    const allowed = new Set(['upgrade', 'noodles', 'curry', 'burger', 'bbq', 'hotpot', 'taro', 'stand', 'concert', 'storage', 'coat', 'cup'])
+    for (const item of [...MICRO_LIBRARY, ...HIGH_TIER_LIBRARY]) {
+      expect(allowed.has(item.key), `${item.name}使用了未打包素材键 ${item.key}`).toBe(true)
+    }
+  })
+
+  it('全部生活库素材路径与文件名一致', () => {
+    const base = EVENT_MAP.get('cup-26')!
+    for (const item of [...MICRO_LIBRARY, ...HIGH_TIER_LIBRARY]) {
+      const media = productMediaFor({ ...base, food: item })
+      expect(media?.src, `${item.name}的图片路径错误`).toBe(
+        item.key === 'upgrade' ? '/products/upgrade.webp'
+          : ['noodles', 'curry', 'burger', 'bbq', 'hotpot', 'taro'].includes(item.key)
+            ? `/products/food-${item.key}.webp`
+            : `/products/${item.key}.webp`,
+      )
+    }
+  })
+
+  it('高客单替代保持价格档', () => {
+    expect(getHighTierVariant(2, 'daily').price).toBe(140)
+    expect(getHighTierVariant(2, 'wish').price).toBe(480)
+    expect(getHighTierVariant(2, 'premium').price).toBe(900)
+  })
+})
+
+describe('生活库接入分支', () => {
+  it('换批次只换内容，不改金额或结局', () => {
+    const store = new GameStore(false)
+    const seed = store.getSnapshot().nextLibrarySeed
+    expect(seed).toBe(1)
+    store.rotateLibrarySeed()
+    expect(store.getSnapshot().nextLibrarySeed).toBe(2)
+    store.confirmNewMonth()
+    const branch = store.getActiveBranch()!
+    expect(branch.librarySeed).toBe(2)
+    const next = store.getNextEvent()!
+    expect(next.food?.name).not.toBe(FOOD_VARIANTS[0].name)
+    expect(next.options[0].amount).toBe(-20)
+
+    let guard = 0
+    while (guard++ < 80 && branch.status === 'playing') {
+      const event = store.getNextEvent()!
+      store.choose(event.id, routeOption('A', event))
+      if (store.getSnapshot().screen === 'feedback') store.continueAfterFeedback()
+    }
+    expect(store.getSummary()!.balance).toBe(1360)
+    expect(store.getSummary()!.ending).toBe('double')
+  })
+})

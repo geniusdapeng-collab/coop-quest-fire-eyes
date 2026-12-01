@@ -39,6 +39,13 @@ export interface FoodVariant {
   merchant: string
   delivery: string
   stock: string
+  theme?: 'eat' | 'drink' | 'wear' | 'live' | 'move' | 'play' | 'learn' | 'beauty'
+  priceTier?: 'micro' | 'daily' | 'wish' | 'premium'
+  price?: number
+  originalPrice?: number
+  promotion?: string
+  orderAction?: string
+  successText?: string
 }
 
 export interface OptionDef {
@@ -92,6 +99,7 @@ export interface CashCrash {
 export interface Branch {
   id: string
   number: number
+  librarySeed: number
   parentId: string | null
   rewindEventId: string | null
   decisions: Record<string, string>
@@ -140,6 +148,7 @@ export interface GameSnapshot {
   decisionReturn: 'title' | 'settlement'
   activeBranchId: string | null
   branches: Branch[]
+  nextLibrarySeed: number
   cards: DecisionCard[]
   feedback: FeedbackState | null
   cardDraftEventId: string | null

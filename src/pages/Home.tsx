@@ -5,9 +5,10 @@ import type { CoopScene } from '@/game/scene'
 import { AudioSystem, type SfxId } from '@/game/audio'
 import { characterSpeech } from '@/game/speech'
 import { gameStore } from '@/game/store'
-import { EVENT_MAP, productMediaFor } from '@/game/content'
+import { productMediaFor } from '@/game/content'
 import type { EventDef } from '@/game/types'
 import { EventCharacterOverlay, GameScreen } from './GameScreens'
+import { LibraryModal } from './LibraryModal'
 
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>
@@ -24,6 +25,7 @@ export default function Home() {
   const [sceneError, setSceneError] = useState(false)
   const [sceneApi, setSceneApi] = useState<CoopScene | null>(null)
   const [showSplash, setShowSplash] = useState(true)
+  const [showLibrary, setShowLibrary] = useState(false)
 
   useEffect(() => {
     const audio = new AudioSystem()
@@ -127,11 +129,11 @@ export default function Home() {
   const active = snapshot.branches.find((branch) => branch.id === snapshot.activeBranchId)
   let visualEvent: EventDef | null = null
   if (snapshot.screen === 'event') visualEvent = gameStore.getNextEvent()
-  else if (snapshot.screen === 'feedback' && snapshot.feedback) visualEvent = EVENT_MAP.get(snapshot.feedback.eventId) ?? null
-  else if ((snapshot.screen === 'product-detail' || snapshot.screen === 'battle') && snapshot.detailEventId) visualEvent = EVENT_MAP.get(snapshot.detailEventId) ?? null
+  else if (snapshot.screen === 'feedback' && snapshot.feedback) visualEvent = gameStore.getEventById(snapshot.feedback.eventId)
+  else if ((snapshot.screen === 'product-detail' || snapshot.screen === 'battle') && snapshot.detailEventId) visualEvent = gameStore.getEventById(snapshot.detailEventId)
   else if (snapshot.screen === 'settlement' && active?.ending === 'crash') {
     const lastOptional = [...active.records].reverse().find((record) => record.kind === 'optional')
-    visualEvent = lastOptional ? EVENT_MAP.get(lastOptional.eventId) ?? null : null
+    visualEvent = lastOptional ? gameStore.getEventById(lastOptional.eventId) : null
   }
   const media = visualEvent?.kind === 'optional' ? productMediaFor(visualEvent) : undefined
   const displaySnapshot = snapshot.screen === 'paused' ? { ...snapshot, screen: snapshot.resumeScreen } : snapshot
@@ -156,7 +158,7 @@ export default function Home() {
         <div className="scene-stamp">PARALLEL<br />DECEMBER</div>
       </section>
       {media && active?.ending !== 'crash' && sceneApi && !sceneError && <HeroHotspot scene={sceneApi} playSound={playSound} />}
-      <section className="control-pane"><GameScreen snapshot={displaySnapshot} onNew={onNew} playSound={playSound} /></section>
+      <section className="control-pane"><GameScreen snapshot={displaySnapshot} onNew={onNew} playSound={playSound} onLibrary={() => setShowLibrary(true)} /></section>
     </main>
 
     {snapshot.notice && snapshot.screen !== 'paused' && <div className="toast" role="status"><span>{snapshot.notice}</span><button aria-label="关闭提示" onClick={() => gameStore.dismissNotice()}><X size={16} /></button></div>}
@@ -177,6 +179,7 @@ export default function Home() {
       </div>
     </div>}
 
+    {showLibrary && <LibraryModal seed={snapshot.nextLibrarySeed} onClose={() => setShowLibrary(false)} onRotate={() => gameStore.rotateLibrarySeed()} />}
     {showSplash && <section className="splash-screen" aria-label="小鸡下蛋之十恶大败痛改前非，游戏开屏">
       <img className="splash-art" src="./products/splash-dragon.webp" alt="小鸡护住钱袋，与由购物袋和促销元素组成的恶龙搏斗" loading="eager" fetchPriority="high" />
       <div className="splash-vignette" />

@@ -1,7 +1,7 @@
 import { ENDINGS, EVENT_MAP, KEY_EVENTS, MONTH } from './content'
 import {
   createBranch, createRewindBranch, getBalance, getCashCrash, getComparePair, getNextEvent,
-  getOptionalRecords, getOption, getSummary, nowIso, resolveEnding,
+  getOptionalRecords, getOption, getSummary, nowIso, resolveEnding, resolveEvent, resolveEventById,
 } from './model'
 import { storage } from './storage'
 import type {
@@ -17,7 +17,7 @@ const VALID_SCREENS: Screen[] = [
 function blankSnapshot(): GameSnapshot {
   return {
     version: 1, screen: 'title', resumeScreen: 'onboarding', decisionReturn: 'title',
-    activeBranchId: null, branches: [], cards: [], feedback: null,
+    activeBranchId: null, branches: [], nextLibrarySeed: 1, cards: [], feedback: null,
     cardDraftEventId: null, detailEventId: null, battleReturn: 'event', notice: null,
   }
 }
@@ -43,7 +43,7 @@ export class GameStore {
     const saved = storage.get<unknown>(SAVE_KEY, null)
     if (isValidSnapshot(saved)) {
       const resume = saved.screen === 'title' ? saved.resumeScreen : saved.screen
-      this.state = { ...saved, screen: 'title', resumeScreen: resume, detailEventId: saved.detailEventId ?? null, battleReturn: saved.battleReturn ?? 'event', notice: null }
+      this.state = { ...saved, screen: 'title', resumeScreen: resume, nextLibrarySeed: saved.nextLibrarySeed ?? 1, detailEventId: saved.detailEventId ?? null, battleReturn: saved.battleReturn ?? 'event', notice: null }
     }
   }
 
@@ -96,7 +96,13 @@ export class GameStore {
 
   getNextEvent(): EventDef | null {
     const branch = this.active()
-    return branch ? getNextEvent(branch) : null
+    const next = branch ? getNextEvent(branch) : null
+    return next && branch ? resolveEvent(next, branch) : null
+  }
+
+  getEventById(eventId: string): EventDef {
+    const branch = this.requireActive()
+    return resolveEventById(eventId, branch)
   }
 
   getSummary(branchId?: string) {
@@ -110,12 +116,18 @@ export class GameStore {
 
   confirmNewMonth(): void {
     const number = 1
-    const branch = createBranch(this.nextBranchId(number), number)
+    const seed = this.state.nextLibrarySeed
+    const branch = createBranch(this.nextBranchId(number), number, null, seed)
     this.patch({
-      branches: [branch], cards: [], activeBranchId: branch.id,
+      branches: [branch], nextLibrarySeed: seed + 1, cards: [], activeBranchId: branch.id,
       screen: 'event', resumeScreen: 'event', feedback: null,
       cardDraftEventId: null, notice: '工资 6,000 元已到账。先过一遍，看看这个月会走到哪里。',
     })
+  }
+
+  rotateLibrarySeed(): void {
+    const next = this.state.nextLibrarySeed + 1
+    this.patch({ nextLibrarySeed: next, notice: `生活库已换成第 ${next} 批，金额和结局规则不变。` })
   }
 
   continueGame(): void {
@@ -360,9 +372,10 @@ export class GameStore {
   restartMonth(): void {
     const source = this.requireActive()
     const number = this.nextNumber()
-    const branch = createBranch(this.nextBranchId(number), number, source.id)
+    const seed = this.state.nextLibrarySeed
+    const branch = createBranch(this.nextBranchId(number), number, source.id, seed)
     this.patch({
-      branches: [...this.state.branches, branch], activeBranchId: branch.id,
+      branches: [...this.state.branches, branch], nextLibrarySeed: seed + 1, activeBranchId: branch.id,
       screen: 'event', resumeScreen: 'event', feedback: null, cardDraftEventId: null,
       notice: '新的 12 月已经开始，旧分支完整保留。',
     })
