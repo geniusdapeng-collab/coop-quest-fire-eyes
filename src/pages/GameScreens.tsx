@@ -97,7 +97,7 @@ export function EventCharacterOverlay() {
   if (snapshot.screen !== 'event') return null
   const event = gameStore.getNextEvent()
   const branch = gameStore.getActiveBranch()
-  if (!event || !branch || event.kind !== 'optional') return null
+  if (!event || !branch || event.kind !== 'optional' || needsPurchaseBattle(event)) return null
   let text: string | null = null
   if (event.scene === 'upgrade' && [9, 18].includes(event.day)) {
     const count = branch.records.filter((record) => record.eventId.startsWith('upgrade-') && record.amount < 0).length

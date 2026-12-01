@@ -48,7 +48,7 @@ const fixedOptions = [
   {
     id: 'pay',
     label: '确认本期支出',
-    description: '必要生活不进入辩论，只把日期和金额记清楚。',
+    description: '先把日子安顿好，再谈心动。',
     amount: 0,
     feedback: '必要的钱就是用来把日子过好的。这笔已按预算记入本月。',
     role: '唠叨丈母娘' as const,
@@ -87,13 +87,13 @@ export const EVENTS: EventDef[] = ([
     id: 'life-03', day: 3, time: '18:00', title: '第一周吃饭与通勤', shortTitle: '基础生活 350 元',
     trigger: '这一周的吃饭和通勤预算到期，先照顾基本生活。', kind: 'fixed', scene: 'fixed',
     detail: '本期的 350 元由日常吃饭 260 元与通勤 90 元构成。',
-    options: fixedOptions.map((option) => ({ ...option, amount: -350, actionLabel: '把第一周生活安排好' })),
+    options: fixedOptions.map((option) => ({ ...option, description: '先吃饱、走好，再谈心动。', amount: -350, actionLabel: '把第一周生活安排好' })),
   },
   {
     id: 'rent-05', day: 5, time: '10:00', title: '房租日', shortTitle: '房租 2,400 元',
     trigger: '本月房租到期。无论其他选择怎样，这个日期都先摆在这里。', kind: 'fixed', scene: 'rent',
     detail: '固定房租 2,400 元，无滞纳金、押金或其他额外费用。',
-    options: fixedOptions.map((option) => ({ ...option, amount: -2400, actionLabel: '先把家安顿好' })),
+    options: fixedOptions.map((option) => ({ ...option, description: '先把家安顿好，再谈心动。', amount: -2400, actionLabel: '先把家安顿好' })),
   },
   {
     id: 'stand-06', day: 6, time: '20:00', title: '140 元，解放双手', shortTitle: '手机支架 140 元',
@@ -116,7 +116,7 @@ export const EVENTS: EventDef[] = ([
     id: 'life-10', day: 10, time: '18:00', title: '第二周吃饭与通勤', shortTitle: '基础生活 400 元',
     trigger: '第二周基本生活预算到期。演出购票将在今天 20:00 截止。', kind: 'fixed', scene: 'fixed',
     detail: '本期的 400 元由日常吃饭 300 元与通勤 100 元构成。',
-    options: fixedOptions.map((option) => ({ ...option, amount: -400, actionLabel: '把第二周生活安排好' })),
+    options: fixedOptions.map((option) => ({ ...option, description: '饭和路，都不能饿着。', amount: -400, actionLabel: '把第二周生活安排好' })),
   },
   {
     id: 'concert-10', day: 10, time: '20:00', title: '480 元，去现场热爱', shortTitle: '演出票 480 元',
@@ -156,7 +156,7 @@ export const EVENTS: EventDef[] = ([
     id: 'life-17', day: 17, time: '18:00', title: '第三周吃饭与通勤', shortTitle: '基础生活 350 元',
     trigger: '第三周基本生活预算到期，先把日常所需留出来。', kind: 'fixed', scene: 'fixed',
     detail: '本期的 350 元由日常吃饭 250 元与通勤 100 元构成。',
-    options: fixedOptions.map((option) => ({ ...option, amount: -350, actionLabel: '把第三周生活安排好' })),
+    options: fixedOptions.map((option) => ({ ...option, description: '先把这一周的底气续上。', amount: -350, actionLabel: '把第三周生活安排好' })),
   },
   {
     id: 'coat-20', day: 20, time: '20:00', title: '900 元，穿上这份心动', shortTitle: '外套 900 元',
@@ -202,7 +202,7 @@ export const EVENTS: EventDef[] = ([
     id: 'life-24', day: 24, time: '18:00', title: '第四周吃饭与通勤', shortTitle: '基础生活 400 元',
     trigger: '最后一笔基础生活预算到期。付完这一笔，固定义务就全部覆盖。', kind: 'fixed', scene: 'fixed',
     detail: '本期的 400 元由日常吃饭 300 元与通勤 100 元构成。',
-    options: fixedOptions.map((option) => ({ ...option, amount: -400, actionLabel: '接住最后一周生活' })),
+    options: fixedOptions.map((option) => ({ ...option, description: '把这周好好过完，再去追心愿。', amount: -400, actionLabel: '接住最后一周生活' })),
   },
   {
     id: 'cup-26', day: 26, time: '20:00', title: '140 元，把温暖带出门', shortTitle: '保温杯 140 元',

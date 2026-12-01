@@ -629,7 +629,7 @@ button svg { flex: 0 0 auto; }
   .onboarding-screen .rule-list { gap: 8px; padding: 12px 0; }
   .onboarding-screen .opening-balance { padding: 10px 0; }
   .onboarding-screen .obligation-strip { margin-bottom: 12px; }
-  .option-card.purchase, .option-card.single { grid-template-columns: auto minmax(0, 1fr); min-height: 92px; padding: 14px; gap: 10px; }
+  .option-card.purchase, .option-card.single { grid-template-columns: auto minmax(0, 1fr); min-height: 104px; padding: 14px; gap: 10px; }
   .option-card.purchase .option-copy strong { font-size: 18px; }
   .option-card.single .option-copy strong { font-size: 20px; }
   .event-confirm { font-size: 17px; }
