@@ -169,7 +169,7 @@ function makeEventProps(): Record<SceneKind, THREE.Group> {
 export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const renderer = new THREE.WebGLRenderer({
-    canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance',
+    canvas, antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance',
   })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75))
   renderer.shadowMap.enabled = true
@@ -181,7 +181,8 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
   const scene = new THREE.Scene()
   const background = new THREE.Color(0xDDEBE4)
   scene.background = background
-  scene.fog = new THREE.Fog(0xDDEBE4, 14, 28)
+  const fog = new THREE.Fog(0xDDEBE4, 14, 28)
+  scene.fog = fog
 
   const camera = new THREE.OrthographicCamera(-6, 6, 5, -5, 0.1, 80)
   camera.position.set(7.6, 6.4, 9.2)
@@ -205,15 +206,17 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
   const world = new THREE.Group()
   world.rotation.y = -0.18
   scene.add(world)
-  addMesh(world, new THREE.CylinderGeometry(4.7, 4.95, 0.45, 64), material(0x78A98C), [0, -0.25, 0])
-  addMesh(world, new THREE.CylinderGeometry(4.4, 4.55, 0.18, 64), material(0xA8C8A4), [0, 0.02, 0])
+  const environment = new THREE.Group()
+  world.add(environment)
+  addMesh(environment, new THREE.CylinderGeometry(4.7, 4.95, 0.45, 64), material(0x78A98C), [0, -0.25, 0])
+  addMesh(environment, new THREE.CylinderGeometry(4.4, 4.55, 0.18, 64), material(0xA8C8A4), [0, 0.02, 0])
 
   const path: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshStandardMaterial>[] = []
   for (let i = 0; i < MONTH.days; i++) {
     const angle = -Math.PI / 2 + (i / (MONTH.days - 1)) * Math.PI * 2.05
     const radius = 3.25 + Math.sin(i * 0.72) * 0.18
     const node = addMesh(
-      world,
+      environment,
       new THREE.CylinderGeometry(i % 7 === 0 ? 0.17 : 0.115, i % 7 === 0 ? 0.17 : 0.115, 0.08, 16),
       material(0xD7DFC9),
       [Math.cos(angle) * radius, 0.16, Math.sin(angle) * radius],
@@ -224,7 +227,7 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
   const coop = makeCoop()
   coop.position.set(-1.25, 0.12, -0.75)
   coop.rotation.y = 0.16
-  world.add(coop)
+  environment.add(coop)
 
   const chicken = makeChicken()
   chicken.position.set(0.75, 0.14, 1.25)
@@ -247,7 +250,7 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
     egg.scale.set(0.85, 1.18, 0.85)
   }
   nest.position.set(-0.5, 0.05, 1.65)
-  world.add(nest)
+  environment.add(nest)
 
   const weasel = makeWeasel()
   weasel.position.set(1.8, 0.12, 0.35)
@@ -274,7 +277,7 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
     tree.scale.setScalar(0.72 + rng() * 0.25)
     trees.add(tree)
   }
-  world.add(trees)
+  environment.add(trees)
 
   const dustGeometry = new THREE.BufferGeometry()
   const dustPositions = new Float32Array(42 * 3)
@@ -312,6 +315,7 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
   let fps = 60
   let fpsStarted = performance.now()
   let sceneKind: SceneKind = 'home'
+  let immersiveMode = false
   const targetBackground = new THREE.Color(0xDDEBE4)
 
   const sync = (): void => {
@@ -347,6 +351,15 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
       weasel.visible = sceneKind === 'coat'
       targetBackground.setHex(sceneKind === 'coat' ? 0xF2DFD0 : sceneKind === 'concert' ? 0xDCE4EE : sceneKind === 'summary' ? 0xDCEBDC : 0xDDEBE4)
     }
+    const feedbackEvent = snapshot.feedback ? EVENT_MAP.get(snapshot.feedback.eventId) : null
+    immersiveMode = Boolean(
+      (snapshot.screen === 'event' && currentEvent?.kind === 'optional')
+      || (snapshot.screen === 'feedback' && feedbackEvent?.kind === 'optional')
+      || (branch?.ending === 'crash' && snapshot.screen === 'settlement'),
+    )
+    environment.visible = !immersiveMode
+    scene.background = immersiveMode ? null : background
+    scene.fog = immersiveMode ? null : fog
     const isDouble = branch?.ending === 'double' && ['settlement', 'compare'].includes(snapshot.screen)
     const purchaseCelebration = snapshot.screen === 'feedback' && Boolean(snapshot.feedback && snapshot.feedback.amount < 0 && EVENT_MAP.get(snapshot.feedback.eventId)?.kind === 'optional')
     const celebrationKey = purchaseCelebration && snapshot.feedback ? `${snapshot.feedback.branchId}/${snapshot.feedback.eventId}/${snapshot.feedback.optionId}` : ''

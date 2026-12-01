@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "Coop Brush Title";
+  src: url("/fonts/CoopBrush-Title.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
   --forest-950: oklch(0.25 0.055 168);
   --forest-800: oklch(0.36 0.075 166);
@@ -433,6 +441,32 @@ button svg { flex: 0 0 auto; }
 .event-confirm { min-height: 58px; margin-top: 16px; font-size: 18px; }
 .event-confirm:disabled { opacity: 0.5; }
 
+.title-copy .game-title { font-family: "Coop Brush Title", "Noto Serif SC", serif; font-size: clamp(58px, 6.5vw, 82px); font-weight: 400; line-height: 0.98; letter-spacing: 0.02em; text-shadow: 2px 3px 0 rgba(47, 109, 98, 0.12); }
+.game-title > span { display: block; margin-bottom: 12px; color: var(--forest-700); font-family: "Noto Sans SC", sans-serif; font-size: 18px; font-weight: 700; letter-spacing: 0.18em; }
+.game-title strong { display: block; font-weight: 400; }
+.game-title strong:last-child { color: var(--forest-700); }
+.scene-pane.has-product-image { background-image: var(--event-image); background-size: cover; background-position: center; }
+.scene-pane.has-product-image::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(19, 45, 41, 0.05) 25%, rgba(19, 45, 41, 0.32) 65%, rgba(19, 45, 41, 0.72) 100%); }
+.scene-pane.has-product-image #game-canvas { z-index: 1; }
+.scene-pane.has-product-image .scene-caption { z-index: 4; }
+.option-shell { position: relative; }
+.option-shell .option-card { width: 100%; }
+.product-detail { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; align-self: flex-end; padding: 0 4px; color: var(--forest-800); font-size: 11px; font-weight: 700; text-decoration: none; }
+.product-detail span { padding: 2px 5px; border: 1px solid currentColor; border-radius: 4px; font-size: 9px; }
+.product-detail:hover { text-decoration: underline; }
+.option-shell .product-detail { margin-top: 4px; margin-right: 4px; z-index: 2; background: var(--paper-50); border-radius: 999px; padding: 0 10px; box-shadow: 0 4px 12px rgba(24, 59, 56, 0.08); }
+
+.splash-screen { position: fixed; inset: 0; z-index: 60; overflow: hidden; color: var(--paper-50); background: var(--forest-950); }
+.splash-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.splash-vignette { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(14, 37, 35, 0.04) 15%, rgba(14, 37, 35, 0.12) 38%, rgba(14, 37, 35, 0.9) 82%, rgba(14, 37, 35, 0.98) 100%); }
+.splash-content { position: absolute; left: clamp(24px, 6vw, 80px); right: clamp(24px, 6vw, 80px); bottom: max(32px, env(safe-area-inset-bottom)); display: grid; justify-items: start; gap: 18px; max-width: 720px; }
+.splash-content h1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 18px; font-family: "Coop Brush Title", "Noto Serif SC", serif; font-size: clamp(52px, 7vw, 86px); font-weight: 400; line-height: 1; letter-spacing: 0.03em; text-shadow: 0 4px 20px rgba(0, 0, 0, 0.25); }
+.splash-content h1 span { width: 100%; margin-bottom: 12px; font-family: "Noto Sans SC", sans-serif; font-size: 16px; font-weight: 650; letter-spacing: 0.24em; }
+.splash-content h1 strong { font-weight: 400; }
+.splash-content p { font-family: "Noto Serif SC", "Songti SC", serif; font-size: clamp(20px, 3vw, 30px); line-height: 1.55; font-weight: 650; }
+.splash-cta { min-width: 240px; min-height: 58px; margin-top: 6px; color: var(--ink-900); background: var(--honey-500); font-size: 17px; }
+.splash-cta:hover { background: var(--honey-100); }
+
 @media (max-width: 1050px) {
   .game-layout { grid-template-columns: minmax(370px, 0.95fr) minmax(0, 1.05fr); }
   .screen { padding-left: 28px; padding-right: 28px; }
@@ -531,6 +565,41 @@ button svg { flex: 0 0 auto; }
   .option-card.purchase .option-copy strong { font-size: 18px; }
   .option-card.single .option-copy strong { font-size: 20px; }
   .event-confirm { font-size: 17px; }
+  .immersive .game-layout { position: relative; display: block; min-height: calc(100dvh - 56px); }
+  .immersive .scene-pane { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; background-image: var(--event-image); background-size: cover; background-position: center; }
+  .immersive .scene-pane::after { background: linear-gradient(180deg, rgba(14, 37, 35, 0.12) 12%, rgba(14, 37, 35, 0.36) 38%, rgba(14, 37, 35, 0.9) 78%, rgba(14, 37, 35, 0.97) 100%); }
+  .immersive .control-pane { position: relative; z-index: 3; min-height: calc(100dvh - 56px); overflow: visible; border: 0; background: transparent; }
+  .immersive .scene-caption { display: none; }
+  .immersive .event-character-overlay { position: fixed; top: 70px; bottom: auto; z-index: 5; }
+  .immersive .event-screen { padding-top: 150px; }
+  .immersive .option-card.choice { color: var(--text-main); background: rgba(247, 250, 247, 0.94); border-color: rgba(247, 250, 247, 0.72); }
+  .immersive .option-card.choice.selected { background: var(--forest-100); border-color: var(--honey-500); }
+  .immersive .event-screen .page-heading h1,
+  .immersive .feedback-screen h1,
+  .immersive .ending-title h1 { color: var(--paper-50); text-shadow: 0 2px 16px rgba(0, 0, 0, 0.3); }
+  .immersive .event-screen .page-heading p,
+  .immersive .screen-topline,
+  .immersive .ending-title p { color: var(--paper-100); }
+  .immersive .page-heading .eyebrow,
+  .immersive .feedback-screen > .eyebrow,
+  .immersive .world-badge,
+  .immersive .event-details,
+  .immersive .event-details summary,
+  .immersive .crash-list .section-label { color: var(--honey-100); }
+  .immersive .event-details { border-color: rgba(247, 250, 247, 0.35); }
+  .immersive .joy-streak { color: var(--honey-100); }
+  .immersive .joy-streak span,
+  .immersive .crash-list { color: var(--paper-100); }
+  .immersive .crash-list > div { border-color: rgba(247, 250, 247, 0.28); }
+  .immersive .settlement-actions .button.secondary { background: var(--paper-50); }
+  .immersive .success-receipt { box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18); }
+  .splash-content { left: 20px; right: 20px; gap: 14px; }
+  .splash-content h1 { display: grid; gap: 2px; font-size: 51px; }
+  .splash-content h1 span { font-size: 13px; margin-bottom: 10px; }
+  .splash-content p { font-size: 21px; }
+  .splash-cta { width: 100%; }
+  .title-copy .game-title { font-size: 54px; }
+  .game-title > span { font-size: 14px; }
 }
 
 @media (max-width: 390px) {

@@ -95,6 +95,8 @@ await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "networkidle" });
 await page
   .waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 8000 })
   .catch(() => console.warn("WARN: window.__GAME_READY__ never turned true — falling back to a fixed wait (raise the flag in src/game/boot.ts)"));
+const splashEntry = page.getByRole('button', { name: '开始守护钱袋' });
+if (await splashEntry.count()) await splashEntry.click();
 await page.waitForTimeout(1200);
 
 // 1) The canvas must actually render content (not a black screen). Judge by reading the drawing

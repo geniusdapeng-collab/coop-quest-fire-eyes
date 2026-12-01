@@ -112,6 +112,7 @@ async function newPage(viewport) {
   page.on('response', (response) => { if (response.status() === 404) missing.push(response.url()) })
   await page.goto(origin, { waitUntil: 'networkidle' })
   await page.waitForFunction(() => window.__GAME_READY__ === true)
+  await page.getByRole('button', { name: '开始守护钱袋' }).click()
   return { context, page }
 }
 
@@ -166,6 +167,7 @@ try {
   assert.equal((await state(page)).screen, 'title')
   await page.reload({ waitUntil: 'networkidle' })
   await page.waitForFunction(() => window.__GAME_READY__ === true)
+  await page.getByRole('button', { name: '开始守护钱袋' }).click()
   await page.getByRole('button', { name: /继续第/ }).click()
   assert.equal((await state(page)).screen, 'decision')
   console.log('SAVE / RESUME / PAUSE OK')
@@ -245,6 +247,7 @@ try {
   await corrupt.page.evaluate(() => localStorage.setItem('game.chicken-month-v1', '{broken'))
   await corrupt.page.reload({ waitUntil: 'networkidle' })
   await corrupt.page.waitForFunction(() => window.__GAME_READY__ === true)
+  await corrupt.page.getByRole('button', { name: '开始守护钱袋' }).click()
   assert.equal((await state(corrupt.page)).branches.length, 0)
   assert.equal((await state(corrupt.page)).screen, 'title')
   await corrupt.context.close()

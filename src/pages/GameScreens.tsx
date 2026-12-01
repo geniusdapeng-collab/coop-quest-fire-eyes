@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import {
   ArrowLeft, CalendarDays, Check, ChevronRight, CircleAlert, Clock3,
-  Eye, FastForward, GitCompareArrows, Heart, History, Leaf,
+  Eye, FastForward, GitCompareArrows, Heart, History, Leaf, ExternalLink,
   ListChecks, NotebookPen, Play, RotateCcw,
   Save, ShieldCheck, ShoppingBag, Sparkles, Ticket, Trash2,
   Waves, X,
 } from 'lucide-react'
-import { ENDINGS, EVENT_MAP, MONTH, eventDate, shortDate } from '@/game/content'
+import { ENDINGS, EVENT_MAP, MONTH, PRODUCT_MEDIA, eventDate, shortDate } from '@/game/content'
 import { getBalance, getCurrentDay, getOptionalRecords, getPurchaseStreak, getSummary } from '@/game/model'
 import { gameStore } from '@/game/store'
 import type { SfxId } from '@/game/audio'
@@ -110,7 +110,7 @@ function TitleScreen({ snapshot, onNew, playSound }: { snapshot: GameSnapshot; o
     <div className="brand-lockup"><span className="brand-symbol"><EggIcon /></span><span>小鸡下蛋</span><span className="soft-tag">家庭财务养成游戏</span></div>
     <div className="title-copy">
       <span className="eyebrow">同一个发薪日，不止一种过法</span>
-      <h1>把这个月，<br /><em>换个过法。</em></h1>
+      <h1 className="game-title" aria-label="小鸡下蛋之十恶大败痛改前非"><span>小鸡下蛋之</span><strong>十恶大败</strong><strong>痛改前非</strong></h1>
       <p>给你 6,000 元，过完 2026 年 12 月。留住想看的演出，也看看月底还能为看海留下多少。</p>
     </div>
     <div className="title-actions">
@@ -204,10 +204,14 @@ function EventScreen({ playSound }: { playSound: (id: SfxId) => void }) {
         const purchase = event.kind === 'optional' && option.amount < 0
         const single = event.options.length === 1
         const selected = option.id === selectedId
-        return <button key={option.id} role="radio" aria-checked={selected} className={`option-card ${single ? 'single' : purchase ? 'purchase' : 'choice'} ${selected ? 'selected' : ''}`} disabled={disabled} onClick={() => { setSelectedId(option.id); playSound('ui') }}>
-          <span className="selection-dot" aria-hidden="true">{selected && <Check size={15} />}</span>
-          <span className="option-copy"><strong>{single ? '本期必要安排' : option.label}</strong><small>{option.description}</small>{purchase && <span className="purchase-prompt"><Sparkles size={14} />开心拿下，立即继续</span>}</span>
-        </button>
+        const media = purchase ? PRODUCT_MEDIA[event.scene] : undefined
+        return <div className="option-shell" key={option.id}>
+          <button role="radio" aria-checked={selected} className={`option-card ${single ? 'single' : purchase ? 'purchase' : 'choice'} ${selected ? 'selected' : ''}`} disabled={disabled} onClick={() => { setSelectedId(option.id); playSound('ui') }}>
+            <span className="selection-dot" aria-hidden="true">{selected && <Check size={15} />}</span>
+            <span className="option-copy"><strong>{single ? '本期必要安排' : option.label}</strong><small>{option.description}</small>{purchase && <span className="purchase-prompt"><Sparkles size={14} />开心拿下，立即继续</span>}</span>
+          </button>
+          {purchase && media && <a className="product-detail" href={media.url} target="_blank" rel="sponsored noopener noreferrer" aria-label={`${media.alt}：查看推广详情，新窗口打开`} title="推广位演示；打开详情不代表购买，也不表示已有商业合作"><span>推广</span>查看详情<ExternalLink size={13} /></a>}
+        </div>
       })}
     </div>
     {event.detail && <details className="event-details"><summary><Eye size={16} />查看这笔账的具体口径</summary><p>{event.detail}</p></details>}

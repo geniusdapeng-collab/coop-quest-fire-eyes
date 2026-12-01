@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { CalendarDays, Download, Pause, Play, Save, Volume2, VolumeX, X } from 'lucide-react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { CalendarDays, ChevronRight as ChevronRightIcon, Download, Pause, Play, Save, Volume2, VolumeX, X } from 'lucide-react'
 import { startGame, stopGame } from '@/game/boot'
 import { AudioSystem, type SfxId } from '@/game/audio'
 import { gameStore } from '@/game/store'
+import { EVENT_MAP, PRODUCT_MEDIA } from '@/game/content'
+import type { EventDef } from '@/game/types'
 import { EventCharacterOverlay, GameScreen } from './GameScreens'
 
 interface InstallPromptEvent extends Event {
@@ -18,6 +20,7 @@ export default function Home() {
   const [confirmNew, setConfirmNew] = useState(false)
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
   const [sceneError, setSceneError] = useState(false)
+  const [showSplash, setShowSplash] = useState(true)
 
   useEffect(() => {
     const audio = new AudioSystem()
@@ -81,6 +84,12 @@ export default function Home() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
+      if (showSplash && (event.code === 'Space' || event.key === 'Enter')) {
+        event.preventDefault()
+        setShowSplash(false)
+        beginAudio()
+        return
+      }
       const target = event.target as HTMLElement | null
       const editing = target?.tagName === 'TEXTAREA' || target?.tagName === 'INPUT' || target?.tagName === 'SELECT'
       if (event.key === 'Escape') {
@@ -101,13 +110,21 @@ export default function Home() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [snapshot, confirmNew])
+  }, [snapshot, confirmNew, showSplash])
 
   const active = snapshot.branches.find((branch) => branch.id === snapshot.activeBranchId)
+  let visualEvent: EventDef | null = null
+  if (snapshot.screen === 'event') visualEvent = gameStore.getNextEvent()
+  else if (snapshot.screen === 'feedback' && snapshot.feedback) visualEvent = EVENT_MAP.get(snapshot.feedback.eventId) ?? null
+  else if (snapshot.screen === 'settlement' && active?.ending === 'crash') {
+    const lastOptional = [...active.records].reverse().find((record) => record.kind === 'optional')
+    visualEvent = lastOptional ? EVENT_MAP.get(lastOptional.eventId) ?? null : null
+  }
+  const media = visualEvent?.kind === 'optional' ? PRODUCT_MEDIA[visualEvent.scene] : undefined
   const displaySnapshot = snapshot.screen === 'paused' ? { ...snapshot, screen: snapshot.resumeScreen } : snapshot
   const inGame = !['title', 'onboarding'].includes(snapshot.screen)
 
-  return <div className={`app-shell screen-${snapshot.screen}`}>
+  return <div className={`app-shell screen-${snapshot.screen} ${media ? 'immersive' : ''}`}>
     <header className="topbar">
       <div className="topbar-brand"><span className="mini-brand"><SparkleMark /></span><strong>小鸡下蛋</strong><span className="demo-badge">纯模拟原型</span></div>
       <div className="topbar-actions">
@@ -119,7 +136,7 @@ export default function Home() {
     </header>
 
     <main className="game-layout">
-      <section className="scene-pane" aria-label="微缩鸡舍场景">
+      <section className={`scene-pane ${media ? 'has-product-image' : ''}`} aria-label={media ? media.alt : '微缩鸡舍场景'} style={media ? { '--event-image': `url("${media.src}")` } as CSSProperties : undefined}>
         <canvas id="game-canvas" ref={canvasRef} aria-hidden="true" />
         <EventCharacterOverlay />
         {sceneError && <div className="scene-fallback"><SparkleMark /><span>当前设备未启用 3D，玩法和账务不受影响</span></div>}
@@ -146,6 +163,16 @@ export default function Home() {
         <button className="button secondary full" autoFocus onClick={() => setConfirmNew(false)}>取消，保留本机进度</button>
       </div>
     </div>}
+
+    {showSplash && <section className="splash-screen" aria-label="小鸡下蛋之十恶大败痛改前非，游戏开屏">
+      <img className="splash-art" src="./products/splash-dragon.webp" alt="小鸡护住钱袋，与由购物袋和促销元素组成的恶龙搏斗" loading="eager" fetchPriority="high" />
+      <div className="splash-vignette" />
+      <div className="splash-content">
+        <h1 aria-label="小鸡下蛋之十恶大败痛改前非"><span>小鸡下蛋之</span><strong>十恶大败</strong><strong>痛改前非</strong></h1>
+        <p>别人只想让你消费，<br />我只想帮你省钱。</p>
+        <button className="button splash-cta" autoFocus onClick={() => { beginAudio(); playSound('win'); setShowSplash(false) }}>开始守护钱袋<ChevronRightIcon /></button>
+      </div>
+    </section>}
   </div>
 }
 

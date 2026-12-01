@@ -1,4 +1,4 @@
-import type { EndingCode, EventDef } from './types'
+import type { EndingCode, EventDef, SceneKind } from './types'
 
 export const MONTH = {
   year: 2026,
@@ -32,9 +32,9 @@ export const EVENTS: EventDef[] = ([
     id: `upgrade-${String(day).padStart(2, '0')}`,
     day,
     time: '12:30',
-    title: '一口升级｜今天这餐，快乐加倍',
+    title: '一口升级，快乐加倍',
     shortTitle: '加点 20 元',
-    trigger: '热气腾腾的升级套餐就在眼前：更丰盛、更满足。只要 20 元，把普通的一餐变成今天的小奖励。',
+    trigger: '只要 20 元，今天这餐就更满足一点。',
     kind: 'optional',
     scene: 'upgrade',
     detail: '加点会即时扣 20 元；原套餐不扣款，也不会被包装成“现实省钱”。',
@@ -64,8 +64,8 @@ export const EVENTS: EventDef[] = ([
     options: fixedOptions.map((option) => ({ ...option, amount: -2400 })),
   },
   {
-    id: 'stand-06', day: 6, time: '20:00', title: '解放双手｜140 元升级桌面好时光', shortTitle: '手机支架 140 元',
-    trigger: '旧支架刚好断了。视频通话、追剧、跟着菜谱下厨，都值得一个稳稳的角度。今天 140 元就能安排。',
+    id: 'stand-06', day: 6, time: '20:00', title: '140 元，解放双手', shortTitle: '手机支架 140 元',
+    trigger: '视频、追剧、下厨，都给手机一个好角度。',
     kind: 'optional', scene: 'stand', detail: '买了会解决视频通话不稳的问题；不买则余额不变，但旧支架仍然损坏。',
     options: [
       {
@@ -87,8 +87,8 @@ export const EVENTS: EventDef[] = ([
     options: fixedOptions.map((option) => ({ ...option, amount: -400 })),
   },
   {
-    id: 'concert-10', day: 10, time: '20:00', title: '好友现场局｜480 元锁定这一晚的热爱', shortTitle: '演出票 480 元',
-    trigger: '喜欢的演出、约好的朋友、12 月 12 日共同的回忆。480 元，不只是一张票，是把期待变成现场。',
+    id: 'concert-10', day: 10, time: '20:00', title: '480 元，去现场热爱', shortTitle: '演出票 480 元',
+    trigger: '和朋友，把 12 月 12 日变成共同回忆。',
     kind: 'optional', scene: 'concert', detail: '买票会在 12 月 12 日参加演出；不买会保留 480 元，但固定心愿缺席。',
     options: [
       {
@@ -104,8 +104,8 @@ export const EVENTS: EventDef[] = ([
     ],
   },
   {
-    id: 'storage-16', day: 16, time: '21:00', title: '满减正好｜再凑 140 元，把整洁带回家', shortTitle: '收纳箱 140 元',
-    trigger: '杂物各就各位，桌面立刻清爽。今天再凑 140 元，不只赶上满减，也给家里多一套从容。',
+    id: 'storage-16', day: 16, time: '21:00', title: '140 元，收纳清爽生活', shortTitle: '收纳箱 140 元',
+    trigger: '赶上满减，把整洁和从容一起带回家。',
     kind: 'optional', scene: 'storage', detail: '已有替代物是已知事实；买或不买都不会触发道德评分。',
     options: [
       {
@@ -127,8 +127,8 @@ export const EVENTS: EventDef[] = ([
     options: fixedOptions.map((option) => ({ ...option, amount: -350 })),
   },
   {
-    id: 'coat-20', day: 20, time: '20:00', title: '冬季心动款｜900 元把喜欢穿在身上', shortTitle: '外套 900 元',
-    trigger: '通勤、旅行、见朋友，都能穿上这件心动外套。折后 900 元，优惠只到 12 月 21 日 22:00，喜欢就别让它停在购物车。',
+    id: 'coat-20', day: 20, time: '20:00', title: '900 元，穿上这份心动', shortTitle: '外套 900 元',
+    trigger: '这个冬天，让喜欢真正属于你。',
     kind: 'optional', scene: 'coat', detail: '立即买会扣 900 元；冷静满 24 小时后回访；放回去则不再提醒。',
     options: [
       {
@@ -149,8 +149,8 @@ export const EVENTS: EventDef[] = ([
     ],
   },
   {
-    id: 'coat-follow-21', day: 21, time: '20:00', title: '最后 2 小时｜心动外套，别再停在购物车', shortTitle: '外套最后决定',
-    trigger: '你冷静了一天，还是喜欢它。优惠只到 22:00；有些心动，错过今天就不知道何时再回来。',
+    id: 'coat-follow-21', day: 21, time: '20:00', title: '最后 2 小时，别再错过心动', shortTitle: '外套最后决定',
+    trigger: '还喜欢，就把它带回家。',
     kind: 'optional', scene: 'coat', conditionalOn: { eventId: 'coat-20', optionId: 'wait' },
     detail: '买与放回都能获得平和反馈；此后不再催促。',
     options: [
@@ -173,8 +173,8 @@ export const EVENTS: EventDef[] = ([
     options: fixedOptions.map((option) => ({ ...option, amount: -400 })),
   },
   {
-    id: 'cup-26', day: 26, time: '20:00', title: '温暖随身装｜140 元把冬日热饮带出门', shortTitle: '保温杯 140 元',
-    trigger: '通勤路上的一口热茶、出门时仍温热的咖啡，新保温杯让冬天多一点舒服。今天 140 元，温暖随身。',
+    id: 'cup-26', day: 26, time: '20:00', title: '140 元，把温暖带出门', shortTitle: '保温杯 140 元',
+    trigger: '下一口热饮，出门也刚刚好。',
     kind: 'optional', scene: 'cup', detail: '不买只代表本局没有这笔支出，不产生现实节省或收益。',
     options: [
       {
@@ -192,6 +192,15 @@ export const EVENTS: EventDef[] = ([
 ] satisfies EventDef[]).sort((a, b) => a.day - b.day || a.time.localeCompare(b.time))
 
 export const EVENT_MAP = new Map(EVENTS.map((event) => [event.id, event]))
+
+export const PRODUCT_MEDIA: Partial<Record<SceneKind, { src: string; alt: string; url: string }>> = {
+  upgrade: { src: '/products/upgrade.webp', alt: '暖光下热气腾腾的升级套餐', url: 'https://www.meituan.com/' },
+  stand: { src: '/products/stand.webp', alt: '木桌上的精致手机支架与视频通话', url: 'https://search.jd.com/Search?keyword=%E6%89%8B%E6%9C%BA%E6%94%AF%E6%9E%B6' },
+  concert: { src: '/products/concert.webp', alt: '现场灯光与金色纸屑中的演出票', url: 'https://www.damai.cn/' },
+  storage: { src: '/products/storage.webp', alt: '阳光房间里整齐摆放的收纳盒', url: 'https://search.jd.com/Search?keyword=%E6%94%B6%E7%BA%B3%E7%AE%B1' },
+  coat: { src: '/products/coat.webp', alt: '精品店暖光中的驼色冬季外套', url: 'https://search.jd.com/Search?keyword=%E5%86%AC%E5%AD%A3%E5%A4%96%E5%A5%97' },
+  cup: { src: '/products/cup.webp', alt: '冬日窗边带有热气的绿色保温杯', url: 'https://search.jd.com/Search?keyword=%E4%BF%9D%E6%B8%A9%E6%9D%AF' },
+}
 
 export const FUTURE_BASIC_LIFE = [
   { date: '2027-01-03', label: '次月第一周基础生活', amount: 350 },
