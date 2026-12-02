@@ -1,3 +1,5 @@
+import type { ProductVisualKey } from './product-visuals'
+
 export type GenerationMode = 'ai' | 'offline'
 export type InteractionChannel = 'click' | 'text' | 'voice'
 export type IntentType = 'buy' | 'skip' | 'chat' | 'end' | 'resume'
@@ -67,7 +69,7 @@ export interface SceneSpec {
   productName: string
   productProfile?: ProductProfile
   category: 'food' | 'drink' | 'wear' | 'live' | 'move' | 'play' | 'learn' | 'beauty' | 'luxury'
-  visualKey: 'membership' | 'coffee' | 'course' | 'quiz' | 'cup' | 'coat' | 'storage' | 'concert'
+  visualKey: ProductVisualKey
   basePrice: number
   shipping: number
   discount: number

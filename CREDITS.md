@@ -14,6 +14,7 @@
 - `public/products/food-noodles.webp`、`food-curry.webp`、`food-burger.webp`、`food-bbq.webp`、`food-hotpot.webp`、`food-taro.webp`：用于 15 次“一口升级”的具象食物商业摄影图。
 - `public/products/fire-membership.webp`、`fire-coffee.webp`、`fire-course.webp`、`fire-quiz.webp`：分别为《火眼金睛》的会员试用、咖啡机分期、课程日历与人格测评场景生成，并进行了底部标识裁切与 WebP 压缩。
 - `public/products/fire-*-v2.webp`、`fire-*-v3.webp`：会员、咖啡、课程、测评、保温杯、外套、收纳和演出等 8 类视觉的第二、第三套生成摄影图，用于场景轮换与全屏沉浸背景。
+- `public/products/matched/*.webp`：为 31 种商品和服务场景生成的虚构配图，从六套 ImageGen 图集裁切并压缩。包含现制和瓶装饮品、手冲器具、串珠、平底锅、桌面置物架、箱包衣物、出行、护理、写真、演出、课程、电子手册和晚宴等画面。
 
 ## 音频素材
 

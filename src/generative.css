@@ -224,6 +224,10 @@
   .product-reviews-cloud li { animation: none; }
 }
 
+.generative-app.immersive .scene-pane.neutral-product-scene {
+  background: radial-gradient(ellipse at 37% 35%, #4a5471 0%, #2a2c4b 48%, #19152b 86%);
+}
+
 .generative-app.has-product-image { position: relative; isolation: isolate; }
 .generative-app.has-product-image::before {
   content: "";
@@ -260,6 +264,8 @@
   .generative-app.immersive .control-pane { background: var(--panel-bg); }
   .generative-app.immersive .generative-shop-screen { padding-top: 18px; }
   .generative-app.immersive .fire-feedback-screen { padding-top: 18px; }
+  .generative-app.immersive .fire-feedback-screen > h1 { color: var(--forest-950); text-shadow: none; }
+  .generative-app.immersive .fire-feedback-screen > .eyebrow { color: var(--forest-700); text-shadow: none; }
   .generative-scene-heading { margin-top: 0; }
 }
 
