@@ -146,13 +146,16 @@ export class AudioSystem {
     });
   }
 
-  getCueState(): { cue: string; state: string; src: string; currentTime: number; error: string } {
+  getCueState(): { cue: string; state: string; src: string; currentTime: number; error: string; readyState: number; networkState: number; mediaError: number } {
     return {
       cue: this.currentCue,
       state: this.cueElement && !this.cueElement.paused ? 'playing' : 'stopped',
       src: this.cueElement?.src ?? '',
       currentTime: this.cueElement?.currentTime ?? 0,
       error: this.cueError,
+      readyState: this.cueElement?.readyState ?? 0,
+      networkState: this.cueElement?.networkState ?? 0,
+      mediaError: this.cueElement?.error?.code ?? 0,
     };
   }
 
@@ -188,6 +191,7 @@ export class AudioSystem {
     if (this.mood === mood) return;
     this.mood = mood;
     if (!this.musicElement || this.muted) return;
+    this.musicElement.pause();
     this.musicElement.src = MUSIC_SOURCES[mood];
     this.musicElement.currentTime = 0;
     this.musicElement.volume = this.musicVolume();

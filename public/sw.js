@@ -1,4 +1,4 @@
-const CACHE = 'fire-eyes-static-v1'
+const CACHE = 'fire-eyes-static-v2'
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()
@@ -21,7 +21,11 @@ self.addEventListener('fetch', (event) => {
     return
   }
   const url = new URL(request.url)
-  if (url.origin !== self.location.origin) return
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return
+  if (request.headers.has('range')) {
+    event.respondWith(fetch(request))
+    return
+  }
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const cached = await cache.match(request)

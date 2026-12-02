@@ -15,7 +15,7 @@ declare global {
     __coopMusicMood?: MusicMood
     __coopAudioState?: () => { mood: MusicMood; state: string; src: string; volume: number }
     __coopCueState?: string
-    __coopCuePlayback?: () => { cue: string; state: string; src: string; currentTime: number; error: string }
+    __coopCuePlayback?: () => { cue: string; state: string; src: string; currentTime: number; error: string; readyState: number; networkState: number; mediaError: number }
   }
 }
 

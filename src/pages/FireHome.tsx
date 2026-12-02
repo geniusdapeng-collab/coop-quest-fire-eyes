@@ -60,7 +60,7 @@ export default function FireHome() {
   useEffect(() => {
     window.__fireDebug = fireStore.getSnapshot
     window.__fireEvent = () => fireStore.getSnapshot().shop?.eventId ?? fireStore.getSnapshot().feedback?.eventId ?? null
-    window.__fireCuePlayback = () => audioRef.current?.getCueState() ?? { cue: '', state: 'stopped', src: '', currentTime: 0, error: '' }
+    window.__fireCuePlayback = () => audioRef.current?.getCueState() ?? { cue: '', state: 'stopped', src: '', currentTime: 0, error: '', readyState: 0, networkState: 0, mediaError: 0 }
     window.__fireSpeech = () => characterSpeech.getHistory()
     window.__fireSpeechPlayback = () => characterSpeech.getPlaybackState()
     return () => {

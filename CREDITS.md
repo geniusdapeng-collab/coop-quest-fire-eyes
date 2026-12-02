@@ -21,6 +21,8 @@
 - `public/audio/cues/products/*.mp3`：本项目生成的 64 套商品专属声音设计，以气泡、音调、和弦、节奏与少量塑形噪声区分食物、饮品、衣物、居家、出行、娱乐、学习与护理；不同商品不复用同一音频文件。同一外套的冷静回访共用同一套 cue。
 - `public/audio/cues/roar.mp3`：本项目合成的恶龙低吼。进入断崖时先停止上一段角色语音并播放低吼，再进入 `mother-crash-v3.mp3` 的刻薄清算台词。
 - `scripts/export-audio-manifest.mjs`、`scripts/export-fire-audio.mjs`、`scripts/generate-audio-assets.py`：从当前 TypeScript 商品与台词数据重建音频清单和 MP3 的可复现脚本；语音生成依赖见 `scripts/requirements-audio.txt`。
+- `sherpa-onnx`：用于服务端动态中文语音合成，代码采用 Apache License 2.0，来源于 [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)。生产构建将 `sherpa-onnx-node`、`sherpa-onnx-linux-x64` 及其 `libonnxruntime.so`、`libsherpa-onnx-c-api.so` 一并外置打包。
+- `sherpa-onnx-vits-zh-ll`：中文 VITS 模型，来自 [官方 tts-models 发布页](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models)。模型 README 说明由社区基于 VITS-fast-fine-tuning 贡献训练；权重未随仓库发布，正式商业使用前需单独复核其数据与输出音频许可。
 
 图像未使用第三方品牌标识；生成结果边缘的生成标识已通过裁切移除。上述图像不是实际广告主提供的商品图。
 

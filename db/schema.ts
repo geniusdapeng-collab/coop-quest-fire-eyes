@@ -5,6 +5,8 @@ import {
   varchar,
   text,
   timestamp,
+  json,
+  int,
   // bigint,
 } from "drizzle-orm/mysql-core";
 
@@ -20,3 +22,17 @@ import {
 //
 // Note: FK columns referencing a serial() PK must use:
 //   bigint("columnName", { mode: "number", unsigned: true }).notNull()
+
+export const fireRuns = mysqlTable("fire_runs", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  seed: varchar("seed", { length: 64 }).notNull(),
+  revision: int("revision").notNull().default(1),
+  chapter: int("chapter").notNull().default(1),
+  salary: int("salary").notNull(),
+  state: json("state").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+})
+
+export type FireRunRow = typeof fireRuns.$inferSelect
+export type InsertFireRunRow = typeof fireRuns.$inferInsert
