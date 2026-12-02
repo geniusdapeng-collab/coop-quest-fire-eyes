@@ -102,7 +102,13 @@ async function synthesizeSherpa(text: string, roleId: string): Promise<{ audioBa
   return { audioBase64: data.toString('base64'), format: 'wav', engine: 'sherpa-onnx-vits-zh-ll' }
 }
 
-export async function synthesizeSpeech(text: string, roleId: string, emotion: RoleEmotion = 'neutral'): Promise<{ audioBase64: string; format: 'mp3' | 'wav'; engine: string }> {
+type SpeechResult = { audioBase64: string; format: 'mp3' | 'wav'; engine: string }
+const speechCache = new Map<string, Promise<SpeechResult>>()
+
+export async function synthesizeSpeech(text: string, roleId: string, emotion: RoleEmotion = 'neutral'): Promise<SpeechResult> {
+  const key = `${roleId}|${emotion}|${text}`
+  const cached = speechCache.get(key)
+  if (cached) return cached
   const task = queue.then(async () => {
     if (await canUseEdgeTts()) {
       try { return await synthesizeEdge(text, roleId, emotion) } catch { /* fall through to local VITS */ }
@@ -110,5 +116,15 @@ export async function synthesizeSpeech(text: string, roleId: string, emotion: Ro
     return synthesizeSherpa(text, roleId)
   })
   queue = task.catch(() => undefined)
-  return task
+  speechCache.set(key, task)
+  if (speechCache.size > 100) speechCache.delete(speechCache.keys().next().value!)
+  return task.catch((error) => { speechCache.delete(key); throw error })
+}
+
+export function warmSpeech(scenes: { cast: { roleId: string; line: string; emotion?: RoleEmotion }[] }[]): void {
+  for (const scene of scenes) {
+    for (const line of scene.cast) {
+      void synthesizeSpeech(line.line, line.roleId, line.emotion ?? 'neutral').catch(() => undefined)
+    }
+  }
 }

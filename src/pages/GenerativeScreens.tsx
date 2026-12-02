@@ -32,8 +32,8 @@ function TypewriterText({ text }: { text: string }) {
 
 function intentForReply(text: string): IntentType {
   if (/结束|不逛|结账/.test(text)) return 'end'
-  if (/换一批|换一个|别的|下一个/.test(text)) return 'skip'
-  if (/为什么|怎么|推荐|条款|人格|谁|夸/.test(text)) return 'chat'
+  if (/换一批|换一个|别的|下一个|先不|不买|不要|算了|不订|不去/.test(text)) return 'skip'
+  if (/为什么|怎么|如何|吗$|？|\?/.test(text)) return 'chat'
   return 'buy'
 }
 
@@ -41,10 +41,11 @@ function QuickReplies({ suggestions, onIntent, busy }: { suggestions: string[]; 
   return <div className="generative-quick-replies"><span>AI 快捷回复</span><div>{suggestions.map((suggestion) => <button key={suggestion} disabled={busy} onClick={() => onIntent(intentForReply(suggestion), 'text', suggestion)}>{suggestion}</button>)}</div></div>
 }
 
-function RoleDirectorPanel({ scene, latest }: { scene: SceneSpec; latest?: ConversationTurn }) {
+function RoleDirectorPanel({ scene, latest, generation }: { scene: SceneSpec; latest?: ConversationTurn; generation: RunState['generation'] }) {
   const lines = [...scene.cast, ...(latest ? [{ roleId: latest.roleId, line: latest.answer, emotion: 'happy' as const }] : [])]
   return <details className="generative-director-panel">
-    <summary><Eye size={16} />ORCA 角色幕后 · 看人格如何影响表达</summary>
+    <summary><Eye size={16} />ORCA 角色幕后 · {generation.active === 'ai' ? 'AI 在线生成' : '本地生成'}</summary>
+    <div className="generative-generation-meta"><span>场景源：{scene.generationMode === 'ai' ? 'AI 实时生成' : '本地降级'}</span><span>已生成 {generation.generatedCount} 章</span><span>Seed：{scene.seed}</span>{generation.notice && <small>{generation.notice}</small>}</div>
     <div className="generative-director-grid">{lines.map((line, index) => {
       const persona = getPersona(line.roleId)
       return <article key={`${line.roleId}-${index}`}><div className="generative-persona-heading"><strong>{persona.name}</strong><span>{persona.archetype}</span><em>{line.emotion ?? 'neutral'}</em></div><p>{persona.desire}</p><div className="generative-traits">{Object.entries(persona.traits).map(([trait, value]) => <span key={trait}><small>{trait}</small><i><b style={{ width: `${value * 100}%` }} /></i></span>)}</div></article>
@@ -85,6 +86,7 @@ export function GenerativeShop({
   generationMode,
   conversation,
   suggestions,
+  generation,
 }: {
   scene: SceneSpec
   selected: string[]
@@ -96,6 +98,7 @@ export function GenerativeShop({
   generationMode: GenerationMode
   conversation: ConversationTurn[]
   suggestions: string[]
+  generation: RunState['generation']
 }) {
   const [text, setText] = useState('')
   const latest = conversation.at(-1)
@@ -120,7 +123,7 @@ export function GenerativeShop({
     <div className="generative-cast-list">{scene.cast.map((line, index) => <CastBubble key={`${line.roleId}-${index}`} roleId={line.roleId} line={line} />)}</div>
     {latestForScene && <div className="generative-conversation-dock"><span>刚刚回复 · {getPersona(latestForScene.roleId).name}</span><p><TypewriterText text={latestForScene.answer} /></p></div>}
     <QuickReplies suggestions={suggestions} onIntent={onIntent} busy={busy} />
-    <RoleDirectorPanel scene={scene} latest={latestForScene} />
+    <RoleDirectorPanel scene={scene} latest={latestForScene} generation={generation} />
     <div className="generative-buy-zone">
       <button className="button primary generative-buy-button" disabled={busy} onClick={() => onIntent('buy', 'click')}><ShoppingBag size={22} /><span>{busy ? '订单飞来了…' : scene.ctaLabel}</span><ChevronRight size={22} /></button>
       <div className="generative-secondary-actions"><button className="button ghost" onClick={() => onIntent('skip', 'click')}><RotateCcw size={16} />换一批</button><button className="button ghost" onClick={() => onIntent('end', 'click')}><History size={16} />今天先逛到这里</button></div>

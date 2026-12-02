@@ -1,6 +1,17 @@
 import type { FinalSummary, RunIntent, RunState, SceneSpec } from '../../contracts/generative'
 import { makeOfflineScene } from './offline'
 
+export function suggestionsForScene(scene: SceneSpec): string[] {
+  const shortName = scene.productName.slice(0, 12)
+  return [
+    `就买${shortName}`,
+    `这个怎么让我更开心？`,
+    `${shortName}还有别的版本吗？`,
+    '我想听点夸夸',
+    '今天先逛到这里',
+  ]
+}
+
 export function createInitialRun(id: string, seed: string, salary = 6000): RunState {
   return {
     id,
@@ -20,7 +31,7 @@ export function createInitialRun(id: string, seed: string, salary = 6000): RunSt
     futureCharges: [],
     history: [{ chapter: 0, title: '开局模拟资金', action: '到账', amount: salary }],
     conversation: [],
-    suggestions: ['就买这个', '为什么推荐这个？', '还有别的吗？', '我想听点夸夸', '今天先逛到这里'],
+    suggestions: suggestionsForScene(makeOfflineScene(seed, 1)),
     feedback: null,
     generation: { preferred: 'ai', active: 'offline', notice: '先用本地场景开局，AI 在后台预热。', generatedCount: 0 },
   }
@@ -46,6 +57,7 @@ function processDueCharges(state: RunState): void {
 function advanceScene(state: RunState): void {
   state.chapter += 1
   state.currentScene = state.queue.shift() ?? makeOfflineScene(state.seed, state.chapter)
+  state.suggestions = suggestionsForScene(state.currentScene)
   processDueCharges(state)
 }
 

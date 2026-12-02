@@ -1,11 +1,11 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { createRouter, publicQuery } from './middleware'
-import { createInitialRun, applyIntent, getFinalSummary } from './generative/order-engine'
+import { createInitialRun, applyIntent, getFinalSummary, suggestionsForScene } from './generative/order-engine'
 import { generateNextScenes, generateRoleReply } from './generative/director'
 import { findRun, insertRun, updateRun } from './queries/runs'
 import { listModels } from './ai/ai-client'
-import { synthesizeSpeech, voiceStatus } from './generative/voice'
+import { synthesizeSpeech, voiceStatus, warmSpeech } from './generative/voice'
 
 const runIdSchema = z.string().uuid()
 const intentSchema = z.object({
@@ -35,10 +35,12 @@ export const fireRunRouter = createRouter({
         const { scenes, notice } = await generateNextScenes(seed, 1, 3, [])
         state.currentScene = scenes[0]
         state.queue = scenes.slice(1)
+        state.suggestions = suggestionsForScene(state.currentScene)
         const generatedCount = scenes.filter((scene) => scene.generationMode === 'ai').length
         state.generation.active = generatedCount > 0 ? 'ai' : 'offline'
         state.generation.generatedCount = generatedCount
         state.generation.notice = notice ?? (generatedCount > 0 ? 'AI 开场场景已就绪。' : 'AI 暂不可用，已使用本地开场。')
+        warmSpeech(scenes)
       } else {
         state.generation.preferred = 'offline'
         state.generation.notice = '已选择本地无限生成。'
@@ -91,6 +93,7 @@ export const fireRunRouter = createRouter({
         }
       }
       state.generation.notice = notice ?? (scenes.some((scene) => scene.generationMode === 'ai') ? 'AI 场景已就绪。' : state.generation.notice)
+      warmSpeech(scenes)
     }
     const saved = await updateRun(state, state.revision)
     if (!saved) return { state: await requireRun(input.runId), summary: null }
@@ -114,6 +117,6 @@ export const fireRunRouter = createRouter({
       const status = await voiceStatus()
       if (!status.available) return { available: false, audioBase64: null, sampleRate: 0, engine: status.engine }
       const audio = await synthesizeSpeech(input.text, input.roleId, input.emotion)
-      return { available: true, ...audio, engine: status.engine }
+      return { available: true, ...audio }
     }),
 })

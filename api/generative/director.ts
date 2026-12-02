@@ -1,5 +1,4 @@
-import { generateObject } from 'ai'
-import { z } from 'zod'
+import { generateObject, generateText } from 'ai'
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
 import type { SceneSpec } from '../../contracts/generative'
 import { AiSceneBatchSchema, AiSceneSchema, toSceneSpec, validateBusinessRules, type AiScene } from './schema'
@@ -7,6 +6,9 @@ import { makeOfflineScene } from './offline'
 import { listModels, classifyAiError, AiUnavailable, AiMisconfigured, ContentRejected } from '../ai/ai-client'
 import { customModelId, kimiGw } from '../ai/provider'
 import { PERSONA_MAP } from '../../contracts/personas'
+
+const AI_SCENE_TIMEOUT_MS = 45_000
+const AI_REPLY_TIMEOUT_MS = 30_000
 
 const DirectorState = Annotation.Root({
   seed: Annotation<string>,
@@ -50,6 +52,7 @@ futureCharges 可以是会员月费或后续分期，但必须注明 label、amo
 角色只能从这些 id 选择：${[...PERSONA_MAP.keys()].join('、')}。
 输出严格符合 Schema，不要额外文字。`,
           providerOptions: { 'kimi-gw': { max_completion_tokens: 1800 } },
+          abortSignal: AbortSignal.timeout(AI_SCENE_TIMEOUT_MS),
         })
         return { candidate: result.object, error: null }
       } catch (error) {
@@ -119,6 +122,7 @@ futureCharges 可以是会员月费或后续分期，不需要就返回空数组
 避免与最近商品重复：${state.recentTitles.join('、') || '暂无'}。
 输出严格符合 Schema，不要额外文字。`,
         providerOptions: { 'kimi-gw': { max_completion_tokens: 3200, reasoning_effort: 'low' } },
+        abortSignal: AbortSignal.timeout(AI_SCENE_TIMEOUT_MS),
       })
       return { candidates: result.object.scenes, error: null }
     } catch (error) {
@@ -167,11 +171,6 @@ export async function generateNextScene(seed: string, chapter: number, recentTit
   }
 }
 
-const ReplySchema = z.object({
-  text: z.string().min(2).max(180),
-  suggestions: z.array(z.string().min(2).max(14)).min(2).max(4),
-})
-
 export async function generateRoleReply(scene: SceneSpec, question: string, history: { question: string; answer: string }[] = []): Promise<{ text: string; roleId: string; suggestions: string[]; notice: string | null }> {
   const aliases: Record<string, string[]> = {
     father: ['老丈人', '岳父', '数学老师'],
@@ -183,28 +182,35 @@ export async function generateRoleReply(scene: SceneSpec, question: string, hist
   const aliasRoleEntry = Object.entries(aliases).find(([, names]) => names.some((name) => question.includes(name)))
   const namedRole = aliasRoleEntry ? PERSONA_MAP.get(aliasRoleEntry[0]) : [...PERSONA_MAP.values()].find((persona) => question.includes(persona.name))
   const speaker = namedRole ?? PERSONA_MAP.get(scene.cast[0]?.roleId) ?? PERSONA_MAP.get('merchant')!
+  const followUps = [
+    `就买${scene.productName.slice(0, 12)}`,
+    `能具体说说${scene.productName.slice(0, 10)}吗？`,
+    '换一批',
+    '今天先逛到这里',
+  ]
   try {
     const model = await defaultModel()
-    const result = await generateObject({
+    const result = await generateText({
       model: kimiGw(model),
-      schema: ReplySchema,
       prompt: `你扮演《小鸡下蛋之火眼金睛》里的「${speaker.name}」，角色原型：${speaker.archetype}。
 ORCA BigFive 人格：${JSON.stringify(speaker.traits)}。
 角色目标：${speaker.desire}。说话风格：${speaker.speakingStyle}。
-只谈当前虚构商品、订单和玩家感受，不提供真实财务建议，不编造优惠，不引导真实支付。
+只谈当前虚构商品、订单和玩家感受，不提供真实财务建议，不编造额外优惠，不引导真实支付。
 当前商品：${scene.productName}；当前价格：${scene.basePrice} 元；生活想象：${scene.emotionalReward}。
 最近对话：${JSON.stringify(history)}。
 玩家刚刚说：${question}。
-请完全用该人格回答，简短、具体、有情绪，像真实角色而不是客服模板。
-同时生成 2-4 个玩家可以一键发送的后续短回复，要包含不同意图，例如购买、追问、换一批或结束，不能全部一样。`,
-      providerOptions: { 'kimi-gw': { max_completion_tokens: 520, reasoning_effort: 'low' } },
+请完全用该人格回答，最多 100 字，具体、有情绪，像真实角色而不是客服模板。只输出回答正文，不要 JSON、不要解释。`,
+      providerOptions: { 'kimi-gw': { max_completion_tokens: 420, reasoning_effort: 'low' } },
+      abortSignal: AbortSignal.timeout(AI_REPLY_TIMEOUT_MS),
     })
-    return { text: result.object.text, roleId: speaker.id, suggestions: result.object.suggestions, notice: null }
+    const text = result.text.trim()
+    if (!text) throw new Error('Empty role reply')
+    return { text, roleId: speaker.id, suggestions: followUps, notice: null }
   } catch (error) {
     return {
       text: `你问“${question}”。${scene.emotionalReward}，这才是这件商品最打动人的地方。喜欢可以进一步了解，不必为了被推荐而勉强自己。`,
       roleId: speaker.id,
-      suggestions: ['就买这个', '为什么推荐这个？', '换一批', '今天先逛到这里'],
+      suggestions: followUps,
       notice: degradationMessage(error),
     }
   }

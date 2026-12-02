@@ -13,6 +13,7 @@ const trpcClient = trpc.createClient({
     httpBatchLink({
       url: "/api/trpc",
       transformer: superjson,
+      maxBatchSize: 1,
       fetch(input, init) {
         return globalThis.fetch(input, {
           ...(init ?? {}),

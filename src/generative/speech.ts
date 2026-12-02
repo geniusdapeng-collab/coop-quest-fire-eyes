@@ -3,10 +3,13 @@ import { getPersona } from '@contracts/personas'
 declare global {
   interface Window {
     __fireOfflineVoiceState?: () => { played: boolean; src: string; error: string }
+    __fireSpeechLifecycle?: () => { mode: string; text: string; error: string }
   }
 }
 
 let lastOfflineVoice = ''
+let speechLifecycle = { mode: 'idle', text: '', error: '' }
+window.__fireSpeechLifecycle = () => ({ ...speechLifecycle })
 let lastOfflineVoiceError = ''
 window.__fireOfflineVoiceState = () => ({ played: lastOfflineVoice !== '', src: lastOfflineVoice, error: lastOfflineVoiceError })
 
@@ -32,6 +35,7 @@ export function speakGenerativeLines(lines: { roleId: string; line: string }[]):
   stopGenerativeSpeech()
   if (muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return
   queue = [...lines]
+  if (lines[0]) speechLifecycle = { mode: 'fallback', text: lines[0].line, error: '' }
   speaking = true
   speakNext()
 }
@@ -84,10 +88,20 @@ export function playGenerativeWav(audioBase64: string, format: 'wav' | 'mp3' = '
   if (muted) return Promise.resolve(false)
   const audio = new Audio(`data:audio/${format === 'mp3' ? 'mpeg' : 'wav'};base64,${audioBase64}`)
   lastOfflineVoiceError = ''
+  speechLifecycle = { mode: 'neural', text: format, error: '' }
   currentAudio = audio
   return new Promise((resolve) => {
-    audio.onended = () => { currentAudio = null; lastOfflineVoice = format === 'mp3' ? 'edge-tts-mp3' : 'sherpa-onnx-wav'; resolve(true) }
-    audio.onerror = () => { currentAudio = null; lastOfflineVoice = ''; lastOfflineVoiceError = audio.error?.message ?? 'media error'; resolve(false) }
-    void audio.play().catch((reason: unknown) => { currentAudio = null; lastOfflineVoice = ''; lastOfflineVoiceError = String(reason); resolve(false) })
+    let settled = false
+    const finish = (played: boolean) => {
+      if (settled) return
+      settled = true
+      if (!played) currentAudio = null
+      lastOfflineVoice = played ? format === 'mp3' ? 'edge-tts-mp3' : 'sherpa-onnx-wav' : ''
+      resolve(played)
+    }
+    audio.onplaying = () => { lastOfflineVoice = format === 'mp3' ? 'edge-tts-mp3' : 'sherpa-onnx-wav'; finish(true) }
+    audio.onended = () => { if (!settled) finish(true) }
+    audio.onerror = () => { lastOfflineVoice = ''; lastOfflineVoiceError = audio.error?.message ?? 'media error'; speechLifecycle = { mode: 'error', text: format, error: lastOfflineVoiceError }; finish(false) }
+    void audio.play().catch((reason: unknown) => { lastOfflineVoice = ''; lastOfflineVoiceError = String(reason); speechLifecycle = { mode: 'error', text: format, error: lastOfflineVoiceError }; finish(false) })
   })
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyIntent, createInitialRun, getFinalSummary, sceneTotal } from './order-engine'
+import { applyIntent, createInitialRun, getFinalSummary, sceneTotal, suggestionsForScene } from './order-engine'
 import { makeOfflineScene } from './offline'
 import { AiSceneBatchSchema, toSceneSpec, validateBusinessRules } from './schema'
 
@@ -8,6 +8,13 @@ describe('无限生成订单引擎', () => {
     expect(makeOfflineScene('alpha', 4)).toEqual(makeOfflineScene('alpha', 4))
     expect(makeOfflineScene('alpha', 4).id).not.toBe(makeOfflineScene('beta', 4).id)
     expect(JSON.stringify(makeOfflineScene('alpha', 4))).not.toBe(JSON.stringify(makeOfflineScene('beta', 4)))
+  })
+
+  it('快捷回复绑定当前商品而不是通用模板', () => {
+    const scene = makeOfflineScene('quick-reply', 2)
+    const suggestions = suggestionsForScene(scene)
+    expect(suggestions.some((item) => item.includes(scene.productName.slice(0, 12)))).toBe(true)
+    expect(suggestions.some((item) => item.includes('开心'))).toBe(true)
   })
 
   it('点击、文字和语音使用同一个订单规则', () => {

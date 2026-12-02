@@ -31,6 +31,17 @@ const shot = async (name) => {
     const screen = document.querySelector('.screen')
     return !screen || getComputedStyle(screen).opacity === '1'
   }, null, { timeout: 5000 }).catch(() => undefined)
+  await page.evaluate(() => {
+    const value = getComputedStyle(document.querySelector('.generative-app'), '::before').backgroundImage
+    const url = value.match(/url\(["']?(.+?)["']?\)/)?.[1]
+    if (!url) return
+    return new Promise((resolve) => {
+      const image = new Image()
+      image.onload = resolve
+      image.onerror = resolve
+      image.src = url
+    })
+  }).catch(() => undefined)
   await page.waitForTimeout(350)
   await page.screenshot({ path: join(SHOTS, name), fullPage: true })
 }
@@ -53,22 +64,33 @@ try {
   await page.waitForFunction(() => window.__fireRunDebug().screen === 'shop', null, { timeout: 120000 })
   assert.equal((await debug()).state.chapter, 1)
   assert.equal((await debug()).state.currentScene.generationMode, 'ai')
+  const initialSuggestions = (await debug()).state.suggestions
+  const productPrefix = (await debug()).state.currentScene.productName.slice(0, 12)
+  assert.ok(initialSuggestions.some((item) => item.includes(productPrefix)))
+  const fullBackground = await page.locator('.generative-app').evaluate((node) => getComputedStyle(node, '::before').backgroundImage)
+  assert.ok(fullBackground.includes('/products/'))
   assert.ok((await page.locator('.fire-simulation-bar').textContent()).includes('不会真实扣款'))
   await page.waitForFunction(() => window.__fireAudioState?.().state === 'playing')
   await page.waitForFunction(() => window.__fireCuePlayback?.().currentTime > 0.04, null, { timeout: 30000 })
+  await page.waitForFunction(() => window.__fireSpeechLifecycle?.().text.length > 0, null, { timeout: 8000 })
+  console.log('VOICE STATE', await page.evaluate(() => ({ offline: window.__fireOfflineVoiceState?.(), lifecycle: window.__fireSpeechLifecycle?.() })))
   await page.waitForFunction(() => window.__fireOfflineVoiceState?.().played === true, null, { timeout: 45000 })
   await page.locator('.generative-director-panel summary').click()
   assert.ok((await page.locator('.generative-director-grid').textContent()).includes('openness'))
   await shot('generative-01-first-shop.png')
 
+  const firstCue = await page.evaluate(() => window.__fireCuePlayback().cue)
   await buy()
   assert.equal((await debug()).state.orders[0].channel, 'click')
+  const secondCue = await page.evaluate(() => window.__fireCuePlayback().cue)
+  assert.notEqual(secondCue, firstCue)
   await buy()
   await buy()
   assert.equal((await debug()).state.combo, 3)
   await shot('generative-02-combo.png')
 
-  await page.getByRole('button', { name: '为什么推荐这个？', exact: true }).click()
+  const productQuestion = (await debug()).state.suggestions[1]
+  await page.getByRole('button', { name: productQuestion, exact: true }).click()
   await page.waitForFunction(() => window.__fireRunDebug().state.conversation.length > 0, null, { timeout: 90000 })
   const chatFeedback = (await debug()).state.feedback
   assert.equal(chatFeedback.kind, 'chat')
@@ -77,10 +99,11 @@ try {
   assert.ok((await page.locator('.generative-conversation-dock').count()) === 1)
   await shot('generative-03-chat.png')
   const replyButtons = await page.locator('.generative-quick-replies button').allTextContents()
-  const purchaseIndex = replyButtons.findIndex((text) => /买|拿下|留位|安排|喜欢|宠|拥有|快乐/.test(text))
+  const purchaseIndex = replyButtons.findIndex((text) => !/为什么|怎么|如何|吗$|？|\?/.test(text) && /买|拿下|留位|安排|喜欢|宠|拥有|快乐|试试|报名|体验|走一个|来一场|去一趟|带走|收下|冲|入手|想要|好呀|好嘛|支持|去/.test(text))
   if (purchaseIndex >= 0) await page.locator('.generative-quick-replies button').nth(purchaseIndex).click()
   else await page.locator('.generative-buy-button').click()
   await page.waitForFunction(() => window.__fireRunDebug().screen === 'feedback')
+  assert.equal((await debug()).state.orders.at(-1).channel, purchaseIndex >= 0 ? 'text' : 'click')
   await continueFeedback()
 
   await page.getByRole('button', { name: '语音输入' }).click()

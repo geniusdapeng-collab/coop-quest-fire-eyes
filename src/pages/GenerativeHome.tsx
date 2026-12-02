@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ChevronRight, Eye, Pause, Volume2, VolumeX, X } from 'lucide-react'
 import { createCoopScene, type CoopScene, type SceneStats } from '@/game/scene'
 import { AudioSystem, type SfxId } from '@/game/audio'
+import { EVENTS, FOOD_VARIANTS } from '@/game/content'
+import { HIGH_TIER_LIBRARY, MICRO_LIBRARY } from '@/game/product-library'
 import { createSpeechRecognition, setGenerativeSpeechMuted, stopGenerativeSpeech, type SpeechRecognitionLike } from '@/generative/speech'
 import type { FinalSummary, IntentType, InteractionChannel, RunState, SceneSpec } from '@contracts/generative'
 import { trpc } from '@/providers/trpc'
@@ -63,6 +65,18 @@ function visualForScene(scene: SceneSpec) {
   const variants = VISUAL_VARIANTS[scene.visualKey]
   const hash = [...scene.id].reduce((sum, char) => sum + char.charCodeAt(0), 0)
   return variants[hash % variants.length]
+}
+
+const CUE_POOL = Array.from(new Set([
+  ...FOOD_VARIANTS,
+  ...EVENTS.filter((event) => event.food).map((event) => event.food!),
+  ...MICRO_LIBRARY,
+  ...HIGH_TIER_LIBRARY,
+].map((item) => item.sound).filter((sound): sound is string => Boolean(sound))))
+
+function cueForScene(scene: SceneSpec): string {
+  const hash = [...scene.id].reduce((sum, char) => sum + char.charCodeAt(0) * (scene.chapter + 3), 0)
+  return CUE_POOL[hash % CUE_POOL.length]
 }
 
 type LocalScreen = 'intro' | 'shop' | 'feedback' | 'settlement' | 'paused'
@@ -151,7 +165,7 @@ export default function GenerativeHome() {
     const audio = audioRef.current
     if (!audio || !state) return
     audio.setMood(screen === 'settlement' ? 'crash' : state.chapter >= 11 ? 'tension' : state.combo >= 3 ? 'celebrate' : 'calm')
-    if (screen === 'shop') audio.playCue(visualForScene(state.currentScene).cue)
+    if (screen === 'shop') audio.playCue(cueForScene(state.currentScene))
   }, [state?.currentScene.id, screen])
 
   useEffect(() => {
@@ -228,7 +242,7 @@ export default function GenerativeHome() {
   }
 
   const visual = state ? visualForScene(state.currentScene) : null
-  return <div className={`app-shell fire-app generative-app screen-${screen} ${visual ? 'immersive' : ''}`}>
+  return <div className={`app-shell fire-app generative-app screen-${screen} ${visual ? 'immersive has-product-image' : ''}`} style={visual ? { '--event-image': `url("${visual.image}")` } as CSSProperties : undefined}>
     <header className="topbar">
       <div className="topbar-brand"><span className="fire-mini-eye"><Eye size={18} /></span><strong>小鸡下蛋 · 火眼金睛</strong><span className="demo-badge">生成式消费过山车</span></div>
       <div className="topbar-actions">
@@ -246,7 +260,7 @@ export default function GenerativeHome() {
       {visual && sceneApi && !sceneError && <GenerativeHeroHotspot scene={sceneApi} playSound={(id) => { audioRef.current?.startMusic(); audioRef.current?.sfx(id) }} />}
       <section className="control-pane">
         {!state && <GenerativeStart onStart={start} busy={busy || createRun.isPending} />}
-        {state && screen === 'shop' && <GenerativeShop scene={state.currentScene} selected={selected} onSelect={setSelected} onIntent={handleIntent} busy={busy} listening={listening} onVoice={handleVoice} generationMode={state.currentScene.generationMode} conversation={state.conversation} suggestions={state.suggestions} />}
+        {state && screen === 'shop' && <GenerativeShop scene={state.currentScene} selected={selected} onSelect={setSelected} onIntent={handleIntent} busy={busy} listening={listening} onVoice={handleVoice} generationMode={state.currentScene.generationMode} conversation={state.conversation} suggestions={state.suggestions} generation={state.generation} />}
         {state && screen === 'feedback' && <GenerativeFeedback state={state} onContinue={() => setScreen('shop')} />}
         {state && summary && screen === 'settlement' && <GenerativeSettlement state={state} summary={summary} onResume={() => handleIntent('resume', 'click')} onRestart={() => { setState(null); setSummary(null); setScreen('intro') }} />}
       </section>
