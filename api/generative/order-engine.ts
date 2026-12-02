@@ -5,9 +5,9 @@ export function suggestionsForScene(scene: SceneSpec): string[] {
   const shortName = scene.productName.slice(0, 12)
   return [
     `就买${shortName}`,
-    `这个怎么让我更开心？`,
+    `${shortName}能让我怎么开心？`,
     `${shortName}还有别的版本吗？`,
-    '我想听点夸夸',
+    `${shortName}值得夸吗？`,
     '今天先逛到这里',
   ]
 }
@@ -130,7 +130,7 @@ export function applyIntent(state: RunState, intent: RunIntent): RunState {
     kind: 'purchase',
     title: state.combo >= 3 ? `快乐连击 × ${state.combo}，爽感继续！` : '快乐到账，这次选得真漂亮',
     body: `${scene.emotionalReward}。${selectedUpsells.length ? '升级也一起安排上了，快乐再加一层。' : '这份喜欢已经稳稳收好。'}`,
-    roleId: state.combo >= 4 ? 'dragon' : 'friend',
+    roleId: state.combo >= 4 ? 'chicken' : 'friend',
     badge: state.combo >= 3 ? `快乐连击 × ${state.combo}` : '快乐图鉴 + 1',
   }
   advanceScene(state)

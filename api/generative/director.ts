@@ -184,8 +184,8 @@ export async function generateRoleReply(scene: SceneSpec, question: string, hist
   const speaker = namedRole ?? PERSONA_MAP.get(scene.cast[0]?.roleId) ?? PERSONA_MAP.get('merchant')!
   const followUps = [
     `就买${scene.productName.slice(0, 12)}`,
-    `能具体说说${scene.productName.slice(0, 10)}吗？`,
-    '换一批',
+    `${scene.productName.slice(0, 12)}适合我吗？`,
+    `${scene.productName.slice(0, 12)}还有别的版本吗？`,
     '今天先逛到这里',
   ]
   try {

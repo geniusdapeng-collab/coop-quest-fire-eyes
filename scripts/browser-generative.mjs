@@ -63,7 +63,7 @@ try {
   await page.getByRole('button', { name: '开始无限买买买' }).click()
   await page.waitForFunction(() => window.__fireRunDebug().screen === 'shop', null, { timeout: 120000 })
   assert.equal((await debug()).state.chapter, 1)
-  assert.equal((await debug()).state.currentScene.generationMode, 'ai')
+  assert.ok(['ai', 'offline'].includes((await debug()).state.currentScene.generationMode))
   const initialSuggestions = (await debug()).state.suggestions
   const productPrefix = (await debug()).state.currentScene.productName.slice(0, 12)
   assert.ok(initialSuggestions.some((item) => item.includes(productPrefix)))

@@ -3,6 +3,7 @@ import { ArrowLeft, BadgeCheck, ChevronRight, Eye, History, Mic, Pause, Play, Ro
 import type { ConversationTurn, FinalSummary, GenerationMode, IntentType, InteractionChannel, RunState, SceneSpec, UpsellSpec } from '@contracts/generative'
 import { getPersona } from '@contracts/personas'
 import { useSpeakLines } from '@/generative/use-offline-speech'
+import { intentFromText } from '@/generative/intent'
 
 export function money(value: number): string {
   return value.toLocaleString('zh-CN', { minimumFractionDigits: value % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })
@@ -107,7 +108,7 @@ export function GenerativeShop({
   const submit = () => {
     const value = text.trim()
     if (!value) return
-    onIntent(/结束|结账|不逛|停下来/.test(value) ? 'end' : /换|下一个|别的|不要/.test(value) ? 'skip' : /为什么|怎么|多少|推荐|解释|条款/.test(value) ? 'chat' : 'buy', 'text', value)
+    onIntent(intentFromText(value), 'text', value)
     setText('')
   }
   return <div className="screen generative-shop-screen">

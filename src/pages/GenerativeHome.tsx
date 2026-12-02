@@ -5,6 +5,7 @@ import { AudioSystem, type SfxId } from '@/game/audio'
 import { EVENTS, FOOD_VARIANTS } from '@/game/content'
 import { HIGH_TIER_LIBRARY, MICRO_LIBRARY } from '@/game/product-library'
 import { createSpeechRecognition, setGenerativeSpeechMuted, stopGenerativeSpeech, type SpeechRecognitionLike } from '@/generative/speech'
+import { intentFromText } from '@/generative/intent'
 import type { FinalSummary, IntentType, InteractionChannel, RunState, SceneSpec } from '@contracts/generative'
 import { trpc } from '@/providers/trpc'
 import { GenerativeFeedback, GenerativePause, GenerativeSettlement, GenerativeShop, GenerativeStart } from './GenerativeScreens'
@@ -231,8 +232,7 @@ export default function GenerativeHome() {
       recognition.continuous = false
       recognition.onresult = (event) => {
         const text = event.results[0][0].transcript
-        const type: IntentType = /结束|结账|不逛|停下来/.test(text) ? 'end' : /换|下一个|别的|不要/.test(text) ? 'skip' : /为什么|怎么|多少|推荐|解释|条款/.test(text) ? 'chat' : 'buy'
-        void handleIntent(type, 'voice', text)
+        void handleIntent(intentFromText(text), 'voice', text)
       }
       recognition.onerror = () => { setListening(false); setNotice('这次没有听清，可以再试一次，或者直接打字。') }
       recognition.onend = () => setListening(false)

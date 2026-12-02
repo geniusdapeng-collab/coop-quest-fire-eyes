@@ -22,14 +22,22 @@ export class AudioSystem {
   private musicElement: HTMLAudioElement | null = null;
   private cueElement: HTMLAudioElement | null = null;
   private currentCue = '';
+  private pendingCue = '';
+  private interacted = false;
   private cueError = '';
   private mood: MusicMood = 'calm';
   private disposed = false;
   muted = false;
 
   private readonly unlock = (): void => {
+    this.interacted = true;
     this.ensureCtx();
     this.detachUnlock();
+    if (this.pendingCue) {
+      const cue = this.pendingCue;
+      this.pendingCue = '';
+      this.playCue(cue);
+    }
   };
 
   constructor() {
@@ -47,6 +55,7 @@ export class AudioSystem {
     if (this.disposed) return;
     this.disposed = true;
     this.detachUnlock();
+    this.pendingCue = '';
     this.stopMusic();
     this.stopCue();
     this.master?.disconnect();
@@ -132,6 +141,10 @@ export class AudioSystem {
 
   playCue(cue: string): void {
     if (this.disposed || this.muted || !cue) return;
+    if (!this.interacted) {
+      this.pendingCue = cue;
+      return;
+    }
     if (this.currentCue === cue && this.cueElement && !this.cueElement.paused) return;
     this.stopCue();
     this.currentCue = cue;
@@ -142,6 +155,7 @@ export class AudioSystem {
     this.cueElement.onplaying = () => { this.cueError = ''; };
     this.cueElement.onerror = () => { this.cueError = `无法播放 ${cue}`; };
     void this.cueElement.play().catch((error: unknown) => {
+      this.pendingCue = cue;
       this.cueError = error instanceof Error ? error.message : String(error);
     });
   }
@@ -163,6 +177,7 @@ export class AudioSystem {
     this.cueElement?.pause();
     this.cueElement = null;
     this.currentCue = '';
+    this.pendingCue = '';
   }
 
   private musicVolume(): number {
