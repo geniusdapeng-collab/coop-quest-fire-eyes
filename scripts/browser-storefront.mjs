@@ -62,6 +62,19 @@ async function takeShot(page, name) {
   if (shots) await page.screenshot({ path: join(shots, name) })
 }
 
+async function stageBackdrop(page) {
+  return page.locator('.scene-pane').evaluate(async (pane) => {
+    const background = getComputedStyle(pane).backgroundImage
+    const imageUrl = background.match(/^url\("(.*)"\)$/)?.[1]
+    if (imageUrl) {
+      const image = new Image()
+      image.src = imageUrl
+      await image.decode()
+    }
+    return { imageUrl, neutral: pane.classList.contains('neutral-product-scene'), label: pane.getAttribute('aria-label') }
+  })
+}
+
 async function waitForReviewPage(page, last) {
   await page.waitForFunction((lastPage) => {
     const slider = document.querySelector('.product-reviews-slider')
@@ -118,11 +131,24 @@ try {
   }
   await mobile.page.getByRole('button', { name: '关闭角色对话' }).click()
   await assertCheckoutDock(mobile.page)
+  const boughtScene = await mobile.page.evaluate(() => window.__fireRunDebug().state.currentScene.id)
+  const boughtBackdrop = await stageBackdrop(mobile.page)
+  assert.ok(boughtBackdrop.imageUrl || boughtBackdrop.neutral)
   await mobile.page.locator('.generative-buy-button').click()
   await mobile.page.waitForFunction(() => window.__fireRunDebug().screen === 'feedback')
   assert.deepEqual(await mobile.page.evaluate(() => window.__fireRunDebug().state.orders.map((order) => order.channel)), ['click'])
+  assert.notEqual(await mobile.page.evaluate(() => window.__fireRunDebug().state.currentScene.id), boughtScene)
+  assert.deepEqual(await stageBackdrop(mobile.page), boughtBackdrop)
+  await mobile.page.waitForFunction(() => window.scrollY === 0)
+  await takeShot(mobile.page, 'mobile-purchase-visual.png')
+  await mobile.page.getByRole('button', { name: '暂停游戏' }).click()
+  await mobile.page.getByRole('button', { name: '继续这一局' }).click()
+  await mobile.page.waitForFunction(() => window.__fireRunDebug().screen === 'feedback')
+  assert.deepEqual(await stageBackdrop(mobile.page), boughtBackdrop)
   await mobile.page.getByRole('button', { name: '继续买买买' }).click()
   await assertCheckoutDock(mobile.page)
+  const nextBackdrop = await stageBackdrop(mobile.page)
+  assert.ok(nextBackdrop.imageUrl || nextBackdrop.neutral)
   assert.deepEqual(mobile.errors, [])
   await mobile.context.close()
 

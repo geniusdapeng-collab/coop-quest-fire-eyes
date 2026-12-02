@@ -26,6 +26,21 @@ await page.addInitScript(() => {
   window.webkitSpeechRecognition = FakeRecognition
 })
 const debug = () => page.evaluate(() => window.__fireRunDebug())
+async function assertSceneMedia() {
+  const { background, neutral } = await page.locator('.scene-pane').evaluate(pane => ({
+    background: getComputedStyle(pane).backgroundImage,
+    neutral: pane.classList.contains('neutral-product-scene'),
+  }))
+  const cue = await page.evaluate(() => window.__fireCuePlayback())
+  if (neutral) {
+    assert.ok(!background.includes('/products/'))
+    assert.equal(cue.cue, '')
+  } else {
+    assert.ok(background.includes('/products/'))
+    if (cue.cue) await page.waitForFunction(() => window.__fireCuePlayback().currentTime > 0.04, null, { timeout: 30000 })
+  }
+  return cue.cue
+}
 const shot = async (name) => {
   await page.waitForFunction(() => {
     const screen = document.querySelector('.screen')
@@ -110,11 +125,9 @@ try {
   const productPrefix = (await debug()).state.currentScene.productName.slice(0, 12)
   assert.ok(initialSuggestions.slice(1, -1).every((item) => item.includes(productPrefix)))
   assert.ok(initialSuggestions.every((item) => !item.includes('值得夸吗') && !item.includes('能让我怎么开心')))
-  const fullBackground = await page.locator('.generative-app').evaluate((node) => getComputedStyle(node, '::before').backgroundImage)
-  assert.ok(fullBackground.includes('/products/'))
   assert.ok((await page.locator('.fire-simulation-bar').textContent()).includes('不会真实扣款'))
   await page.waitForFunction(() => window.__fireAudioState?.().state === 'playing')
-  await page.waitForFunction(() => window.__fireCuePlayback?.().currentTime > 0.04, null, { timeout: 30000 })
+  const firstCue = await assertSceneMedia()
   await page.waitForFunction(() => window.__fireSpeechLifecycle?.().text.length > 0, null, { timeout: 8000 })
   console.log('VOICE STATE', await page.evaluate(() => ({ offline: window.__fireOfflineVoiceState?.(), lifecycle: window.__fireSpeechLifecycle?.() })))
   await page.waitForFunction(() => window.__fireOfflineVoiceState?.().played === true, null, { timeout: 45000 })
@@ -122,11 +135,9 @@ try {
   assert.ok((await page.locator('.generative-director-grid').textContent()).includes('openness'))
   await shot('generative-01-first-shop.png')
 
-  const firstCue = await page.evaluate(() => window.__fireCuePlayback().cue)
   await buy('click', true)
   assert.equal((await debug()).state.orders[0].channel, 'click')
-  const secondCue = await page.evaluate(() => window.__fireCuePlayback().cue)
-  assert.ok(secondCue.length > 0)
+  const secondCue = await assertSceneMedia()
   console.log('CUE TRANSITION', firstCue, '->', secondCue)
   await buy()
   await buy()

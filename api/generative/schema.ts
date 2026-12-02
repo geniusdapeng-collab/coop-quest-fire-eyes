@@ -1,9 +1,12 @@
 import { z } from 'zod'
 import type { SceneSpec } from '../../contracts/generative'
+import { VISUAL_KEYS } from '../../contracts/product-visuals'
 
 export const PRODUCT_PROFILE_PROMPT = `每条场景必须有完整 productProfile。kind 标注实体、服务、数字内容或组合；seller 用虚构商号；included 列 1—3 项标价已含内容，不能混入附加项；specifications 写 2—3 个能直接回答买家追问的商品参数（例：衣服写面料/版型，课程写时长/产出，餐饮写份量/食材）。
 fulfillmentMethod 四选一：shipment（邮寄）、pickup（自提）、appointment（到场预约）、online（线上交付）；fulfillment 写清时间和方式，非邮寄 shipping 必须为 0。suitableFor 写适用人群或场合；restrictions 写一个真实影响体验的前提；afterSales 写模拟商户售后边界，不能承诺撤销已经确认的游戏订单。
-reviewSnippets 给 6 条不重复的虚构玩家好评，每条约 5—16 字，围绕已设定的不同细节，用口语、不同句式与少量表情，可以夸具体体验，不写用户名、销量、真实交易证明、额外承诺或不存在的功能。`
+reviewSnippets 给 6 条不重复的虚构玩家好评，每条约 5—16 字，围绕已设定的不同细节，用口语、不同句式与少量表情，可以夸具体体验，不写用户名、销量、真实交易证明、额外承诺或不存在的功能。
+visualKey 只从 Schema 枚举中选。根据 productName 和 included 里的主项选图，included 第一项写标价实际购买的主商品或服务。营销气氛、附加项、赠品和额外扣费都不参与选图。没有相符枚举用 neutral。不要生成图片链接。
+常见区分：普通餐食 meal，面食 noodles，咖喱 curry，汉堡 burger，烧烤 barbecue，供食用的锅物 hotpot，煎锅等厨具 cookware；成品手冲咖啡等饮品 drink，手冲壶等咖啡器具 coffee，保温杯等独立容器 cup，手冲入门课等通用课程 course。摄影课 photography-course，写真服务 portrait，手作课 handcraft，陶艺 pottery，电子手册 digital-guide。居家投影设备 projector，影视订阅 membership，演唱会 concert，戏剧 theatre，旅游 travel，温泉 hot-spring，护理 spa，香氛 aroma。衣服 coat，收纳用品 storage，手机支架 phone-stand，桌面配件 desk，露营或野餐 camping，箱包 bag，园艺 gardening，庆祝仪式 celebration，测评服务 quiz。`
 
 export const ProductProfileSchema = z.object({
   kind: z.enum(['goods', 'service', 'digital', 'bundle']),
@@ -27,7 +30,7 @@ export const AiSceneSchema = z.object({
   productName: z.string().min(2).max(40),
   productProfile: ProductProfileSchema,
   category: z.enum(['food', 'drink', 'wear', 'live', 'move', 'play', 'learn', 'beauty', 'luxury']),
-  visualKey: z.enum(['membership', 'coffee', 'course', 'quiz', 'cup', 'coat', 'storage', 'concert']),
+  visualKey: z.enum(VISUAL_KEYS),
   basePrice: z.number().positive().max(2_000_000),
   shipping: z.number().min(0).max(1000),
   discount: z.number().min(0).max(1_000_000),

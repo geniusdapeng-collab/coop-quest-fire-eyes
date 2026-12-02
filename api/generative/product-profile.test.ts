@@ -14,7 +14,7 @@ const coat: SceneSpec = {
 
 describe('商品与服务档案', () => {
   it('走实际本地生成器覆盖全部档案、9 类商品与 4 种交付方式', () => {
-    const profiles = new Set<string>()
+    const visualsBySeller = new Map<string, SceneSpec['visualKey']>()
     const categories = new Set<string>()
     const fulfillmentMethods = new Set<string>()
     const productKinds = new Set<string>()
@@ -24,15 +24,32 @@ describe('商品与服务档案', () => {
       const parsed = AiSceneSchema.parse(candidate)
       expect(() => validateBusinessRules({ ...toSceneSpec(parsed, seed, chapter), id, generationMode })).not.toThrow()
       expect(reviewsForScene(scene)).toEqual(parsed.productProfile.reviewSnippets)
-      profiles.add(parsed.productProfile.seller)
+      visualsBySeller.set(parsed.productProfile.seller, parsed.visualKey)
       categories.add(scene.category)
       fulfillmentMethods.add(parsed.productProfile.fulfillmentMethod)
       productKinds.add(parsed.productProfile.kind)
     }
-    expect(profiles).toEqual(new Set(Object.values(OFFLINE_PRODUCT_PROFILES).map(({ seller }) => seller)))
+    expect(new Set(visualsBySeller.keys())).toEqual(new Set(Object.values(OFFLINE_PRODUCT_PROFILES).map(({ seller }) => seller)))
     expect(categories.size).toBe(9)
     expect(fulfillmentMethods.size).toBe(4)
     expect(productKinds.size).toBe(4)
+    const expectedVisuals = {
+      招牌松露饭: 'meal', 深夜限定锅物: 'hotpot', 热椰奶拿铁: 'drink', 卧室迷你影院: 'projector',
+      周末焕新桌面: 'desk', 雪山温泉假期: 'hot-spring', 周末摄影工作坊: 'photography-course',
+      '城市陶艺 Retreat': 'pottery', 私人订制写真: 'portrait',
+    } satisfies Partial<Record<keyof typeof OFFLINE_PRODUCT_PROFILES, SceneSpec['visualKey']>>
+    for (const [product, visualKey] of Object.entries(expectedVisuals)) {
+      const { seller } = OFFLINE_PRODUCT_PROFILES[product as keyof typeof OFFLINE_PRODUCT_PROFILES]
+      expect(visualsBySeller.get(seller), product).toBe(visualKey)
+    }
+  })
+
+  it('结构化 AI 输出可选具体视觉键、中性和原有键，拒绝外部图片地址', () => {
+    const { id: _id, seed: _seed, chapter: _chapter, generationMode: _mode, ...candidate } = coat
+    for (const visualKey of ['coat', 'portrait', 'bag', 'neutral']) {
+      expect(AiSceneSchema.parse({ ...candidate, visualKey }).visualKey).toBe(visualKey)
+    }
+    expect(AiSceneSchema.safeParse({ ...candidate, visualKey: 'https://example.com/untrusted.png' }).success).toBe(false)
   })
 
   it('AI 场景必须有完整档案，购物数字与模拟评价不能混用', () => {

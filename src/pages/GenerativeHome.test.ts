@@ -13,7 +13,7 @@ function scene(productName: string, id = `test-${productName}`): SceneSpec {
     salesPitch: '测试',
     productName,
     category: 'food',
-    visualKey: 'cup',
+    visualKey: 'neutral',
     basePrice: 100,
     shipping: 0,
     discount: 0,
@@ -28,18 +28,18 @@ function scene(productName: string, id = `test-${productName}`): SceneSpec {
 
 describe('商品语义配图', () => {
   it('松露饭使用餐食图，面条使用汤面图，早餐杯仍是杯子', () => {
-    expect(visualForScene(scene('暖冬招牌松露饭')).image).toBe('/products/upgrade.webp')
-    expect(visualForScene(scene('辣油牛肉汤面')).image).toBe('/products/food-noodles.webp')
-    expect(visualForScene(scene('云朵奶泡早餐杯')).image).toMatch(/\/products\/(?:fire-)?cup/)
+    expect(visualForScene(scene('暖冬招牌松露饭')).src).toBe('/products/upgrade.webp')
+    expect(visualForScene(scene('辣油牛肉汤面')).src).toBe('/products/food-noodles.webp')
+    expect(visualForScene(scene('云朵奶泡早餐杯')).src).toMatch(/\/products\/(?:fire-)?cup/)
   })
 
   it('咖啡机只使用真正的咖啡场景，不使用投影仪素材', () => {
     for (let index = 0; index < 8; index += 1) {
       const visual = visualForScene(scene('胶囊咖啡机', `coffee-${index}`))
-      expect(visual.image).toContain('/products/fire-coffee')
-      expect(visual.image).not.toBe('/products/fire-coffee-v3.webp')
+      expect(visual.src).toContain('/products/fire-coffee')
+      expect(visual.src).not.toBe('/products/fire-coffee-v3.webp')
     }
-    expect(visualForScene(scene('冬日保温杯')).image).toMatch(/\/products\/(?:fire-)?cup/)
+    expect(visualForScene(scene('冬日保温杯')).src).toMatch(/\/products\/(?:fire-)?cup/)
   })
 
   it('课程、测评、收纳、外套、演出与其他品类使用各自场景', () => {
@@ -50,10 +50,10 @@ describe('商品语义配图', () => {
       ['羊毛大衣', /\/products\/(?:fire-)?coat/],
       ['好友现场演出票', /\/products\/(?:fire-)?concert/],
       ['焕活香氛护理', /\/products\/fire-quiz-v3/],
-      ['海岛轻旅', /\/products\/fire-concert-v3/],
-      ['卧室投影仪', /\/products\/(?:stand|fire-coffee-v3)/],
+      ['海岛轻旅', /\/products\/matched\/island-resort/],
+      ['卧室投影仪', /\/products\/fire-coffee-v3/],
     ]
-    for (const [productName, path] of cases) expect(visualForScene(scene(productName)).image).toMatch(path)
+    for (const [productName, path] of cases) expect(visualForScene(scene(productName)).src).toMatch(path)
   })
 
   it('音效跟随商品语义，不再从全商品池随机抽取', () => {
@@ -66,10 +66,9 @@ describe('商品语义配图', () => {
   it('当前语义映射引用的图片与音效都真实存在', () => {
     for (const productName of ['松露饭', '胶囊咖啡机', '保温杯', '摄影工作坊', '人格测评', '收纳盒', '羊毛大衣', '现场演出票', '香氛护理', '投影仪', '海岛轻旅']) {
       const current = scene(productName)
-      const visual = visualForScene(current)
-      expect(existsSync(join(process.cwd(), 'public', visual.image)), visual.image).toBe(true)
-      const cue = cueForScene(current)
-      expect(existsSync(join(process.cwd(), 'public', 'audio', 'cues', `${cue}.mp3`)), cue).toBe(true)
+      const { src, cue } = visualForScene(current)
+      expect(src && existsSync(join(process.cwd(), 'public', src)), src ?? productName).toBe(true)
+      expect(cue && existsSync(join(process.cwd(), 'public', 'audio', 'cues', `${cue}.mp3`)), cue ?? productName).toBe(true)
     }
   })
 })

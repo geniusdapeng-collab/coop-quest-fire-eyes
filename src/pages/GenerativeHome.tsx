@@ -4,8 +4,8 @@ import { createCoopScene, type CoopScene, type SceneStats } from '@/game/scene'
 import { AudioSystem } from '@/game/audio'
 import { createSpeechRecognition, setGenerativeSpeechMuted, stopGenerativeSpeech, type SpeechRecognitionLike } from '@/generative/speech'
 import { intentFromText } from '@/generative/intent'
-import { cueForScene, visualForScene } from '@/generative/visuals'
-import type { FinalSummary, IntentType, InteractionChannel, RunState } from '@contracts/generative'
+import { visualForScene } from '@/generative/visuals'
+import type { FinalSummary, IntentType, InteractionChannel, RunState, SceneSpec } from '@contracts/generative'
 import { trpc } from '@/providers/trpc'
 import { GenerativeFeedback, GenerativePause, GenerativeSettlement, GenerativeShop, GenerativeStart, RoleConversationModal } from './GenerativeScreens'
 import { ChickCompanion } from './ChickCompanion'
@@ -28,7 +28,9 @@ export default function GenerativeHome() {
   const versionRef = useRef(0)
   const runRef = useRef<RunState | null>(null)
   const screenRef = useRef<LocalScreen>('intro')
+  const screenBeforePause = useRef<'shop' | 'feedback'>('shop')
   const [state, setState] = useState<RunState | null>(null)
+  const [purchasedScene, setPurchasedScene] = useState<SceneSpec | null>(null)
   const [summary, setSummary] = useState<FinalSummary | null>(null)
   const [screen, setScreen] = useState<LocalScreen>('intro')
   const [selected, setSelected] = useState<string[]>([])
@@ -42,6 +44,10 @@ export default function GenerativeHome() {
   const createRun = trpc.fireRun.create.useMutation()
   const act = trpc.fireRun.act.useMutation()
   const prefetch = trpc.fireRun.prefetch.useMutation()
+  const showingFeedback = screen === 'feedback' || (screen === 'paused' && screenBeforePause.current === 'feedback')
+  const displayedScene = (showingFeedback ? purchasedScene : null) ?? state?.currentScene
+  const visual = displayedScene ? visualForScene(displayedScene) : null
+  const cue = visual?.cue
 
   useEffect(() => { runRef.current = state }, [state])
   useEffect(() => { screenRef.current = screen }, [screen])
@@ -100,14 +106,20 @@ export default function GenerativeHome() {
 
   useEffect(() => {
     if (screen === 'settlement') setNotice(null)
+    if (screen === 'shop' || screen === 'feedback') window.scrollTo(0, 0)
   }, [screen])
 
   useEffect(() => {
     const audio = audioRef.current
     if (!audio || !state) return
     audio.setMood(screen === 'settlement' ? 'crash' : state.chapter >= 11 ? 'tension' : state.combo >= 3 ? 'celebrate' : 'calm')
-    if (screen === 'shop') audio.playCue(cueForScene(state.currentScene))
-  }, [state?.currentScene.id, screen])
+    if (screen === 'shop') {
+      if (cue) audio.playCue(cue)
+      else audio.stopCue()
+    } else if (!cue) {
+      audio.stopCue()
+    }
+  }, [state?.currentScene.id, screen, cue])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -119,13 +131,18 @@ export default function GenerativeHome() {
         return
       }
       if (event.key === 'Escape') {
-        if (screen === 'paused') setScreen('shop')
-        else if (screen !== 'intro' && screen !== 'settlement') setScreen('paused')
+        if (screen === 'paused') setScreen(screenBeforePause.current)
+        else if (screen === 'shop' || screen === 'feedback') pause(screen)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [showSplash, screen, conversationOpen])
+
+  function pause(from: 'shop' | 'feedback'): void {
+    screenBeforePause.current = from
+    setScreen('paused')
+  }
 
   async function prefetchRun(runId: string): Promise<void> {
     const version = versionRef.current
@@ -144,6 +161,7 @@ export default function GenerativeHome() {
       versionRef.current += 1
       setState(response.state)
       setSummary(null)
+      setPurchasedScene(null)
       setScreen('shop')
       void prefetchRun(response.state.id)
     } finally { setBusy(false) }
@@ -178,7 +196,10 @@ export default function GenerativeHome() {
       setSummary(response.summary)
       if (type === 'end') setScreen('settlement')
       else if (type === 'resume' || type === 'chat') setScreen('shop')
-      else setScreen('feedback')
+      else {
+        setPurchasedScene(response.state.feedback?.kind === 'purchase' ? current.currentScene : null)
+        setScreen('feedback')
+      }
       if (type !== 'end') void prefetchRun(current.id)
     } catch (error) {
       console.error('Run action failed', error)
@@ -208,24 +229,25 @@ export default function GenerativeHome() {
     try { recognitionRef.current.start(); setListening(true) } catch { setNotice('麦克风暂时无法启动，请检查浏览器授权。') }
   }
 
-  const visual = state ? visualForScene(state.currentScene) : null
-  return <div className={`app-shell fire-app generative-app screen-${screen} ${visual ? 'immersive has-product-image' : ''}`} style={visual ? { '--event-image': `url("${visual.image}")` } as CSSProperties : undefined}>
+  const hasProductImage = Boolean(visual?.src)
+  const sceneStyle = visual?.src ? { '--event-image': `url("${visual.src}")` } as CSSProperties : undefined
+  return <div className={`app-shell fire-app generative-app screen-${screen}${displayedScene ? ' immersive' : ''}${hasProductImage ? ' has-product-image' : ''}`} style={sceneStyle}>
     <header className="topbar">
       <div className="topbar-brand"><span className="fire-mini-eye"><Eye size={18} /></span><strong>小鸡下蛋 · 火眼金睛</strong><span className="demo-badge">生成式消费过山车</span></div>
       <div className="topbar-actions">
         <button className="icon-button" aria-label={muted ? '开启声音' : '静音'} onClick={() => { const next = audioRef.current?.toggleMute() ?? false; setMuted(next); setGenerativeSpeechMuted(next); if (!next) audioRef.current?.startMusic() }}>{muted ? <VolumeX size={19} /> : <Volume2 size={19} />}</button>
-        {!['intro', 'settlement', 'paused'].includes(screen) && <button className="icon-button" aria-label="暂停游戏" onClick={() => setScreen('paused')}><Pause size={19} /></button>}
+        {(screen === 'shop' || screen === 'feedback') && <button className="icon-button" aria-label="暂停游戏" onClick={() => pause(screen)}><Pause size={19} /></button>}
       </div>
     </header>
     <main className="game-layout">
-      <section className="scene-pane has-product-image" aria-label={visual?.alt ?? '小鸡鸡舍'} style={visual ? { '--event-image': `url("${visual.image}")` } as CSSProperties : undefined}>
+      <section className={`scene-pane${hasProductImage ? ' has-product-image' : displayedScene ? ' neutral-product-scene' : ''}`} aria-label={visual?.alt ?? (displayedScene ? '商品展示背景' : '小鸡鸡舍')}>
         <canvas id="game-canvas" ref={canvasRef} aria-hidden="true" />
         {sceneError && <div className="scene-fallback"><Eye size={22} /><span>当前设备未启用 3D，生成玩法和订单规则不受影响</span></div>}
         {!showSplash && <ChickCompanion
           celebrating={screen === 'feedback' && state?.feedback?.kind === 'purchase'}
           onChirp={() => { audioRef.current?.startMusic(); audioRef.current?.sfx('quack') }}
         />}
-        <div className="fire-scene-caption"><Eye size={15} /><span>{state ? `第 ${state.chapter} 章 · 快乐连击 × ${state.combo}` : '生成式商城'}</span><strong>不会发生真实购买</strong></div>
+        <div className="fire-scene-caption"><Eye size={15} /><span>{state ? `第 ${displayedScene?.chapter ?? state.chapter} 章 · 快乐连击 × ${state.combo}` : '生成式商城'}</span><strong>不会发生真实购买</strong></div>
         <div className="scene-stamp">INFINITE<br />FIRE EYES</div>
       </section>
       <section className="control-pane">
@@ -237,7 +259,7 @@ export default function GenerativeHome() {
     </main>
     {conversationOpen && state && <RoleConversationModal scene={state.currentScene} turn={state.conversation.at(-1)?.chapter === state.chapter ? state.conversation.at(-1) : undefined} suggestions={state.suggestions} busy={busy} onClose={() => setConversationOpen(false)} onIntent={handleIntent} />}
     {notice && <div className="toast" role="status"><span>{notice}</span><button aria-label="关闭提示" onClick={() => setNotice(null)}><X size={16} /></button></div>}
-    {screen === 'paused' && <GenerativePause onResume={() => setScreen('shop')} onExit={() => { setState(null); setSummary(null); setScreen('intro') }} />}
+    {screen === 'paused' && <GenerativePause onResume={() => setScreen(screenBeforePause.current)} onExit={() => { setState(null); setSummary(null); setScreen('intro') }} />}
     {showSplash && <section className="splash-screen fire-splash" aria-label="小鸡下蛋之火眼金睛，生成式商城开屏">
       <img className="splash-art" src="./products/splash-dragon.webp" alt="小鸡护住钱袋，与消费恶龙搏斗" loading="eager" fetchPriority="high" />
       <div className="splash-vignette" />
