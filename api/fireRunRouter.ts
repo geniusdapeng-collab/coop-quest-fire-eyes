@@ -2,7 +2,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { createRouter, publicQuery } from './middleware'
 import { createInitialRun, applyIntent, getFinalSummary, suggestionsForScene } from './generative/order-engine'
-import { generateNextScenes, generateRoleReply } from './generative/director'
+import { generateNextScenes, generateRoleReplies } from './generative/director'
 import { findRun, insertRun, updateRun } from './queries/runs'
 import { listModels } from './ai/ai-client'
 import { synthesizeSpeech, voiceStatus, warmSpeech } from './generative/voice'
@@ -57,15 +57,24 @@ export const fireRunRouter = createRouter({
   act: publicQuery.input(intentSchema).mutation(async ({ input }) => {
     const state = await requireRun(input.runId)
     if (input.type === 'chat' && state.status === 'shopping') {
-      const reply = await generateRoleReply(state.currentScene, input.text?.trim() || '你为什么推荐这个？', state.conversation.slice(-3))
-      state.feedback = { kind: 'chat', title: '角色来接住这句话', body: reply.text, roleId: reply.roleId }
-      state.conversation.push({ id: crypto.randomUUID(), chapter: state.chapter, question: input.text?.trim() || '你为什么推荐这个？', answer: reply.text, roleId: reply.roleId, channel: input.channel, suggestions: reply.suggestions, notice: reply.notice ?? undefined })
-      state.conversation = state.conversation.slice(-10)
-      state.suggestions = reply.suggestions
-      state.generation.notice = reply.notice
-      const saved = await updateRun(state, state.revision)
-      if (!saved) return { state: await requireRun(input.runId), summary: null }
-      return { state, summary: null }
+      const question = input.text?.trim() || '你为什么推荐这个？'
+      const sceneId = state.currentScene.id
+      const { replies, suggestions } = await generateRoleReplies(state.currentScene, question, state.conversation.slice(-3))
+      const primary = replies[0]
+      const degradedCount = replies.filter((reply) => reply.notice).length
+      const notice = degradedCount === 0 ? undefined : degradedCount === replies.length ? replies[0].notice : '一位角色本次使用本地接话，可重试整组回复。'
+      const turn = { id: crypto.randomUUID(), chapter: state.chapter, question, answer: primary.text, roleId: primary.roleId, channel: input.channel, suggestions, notice, replies }
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const latest = await requireRun(input.runId)
+        if (latest.status !== 'shopping' || latest.currentScene.id !== sceneId) return { state: latest, summary: null }
+        const expectedRevision = latest.revision
+        latest.feedback = { kind: 'chat', title: '两位角色来接住这句话', body: primary.text, roleId: primary.roleId }
+        latest.conversation = [...latest.conversation.filter((item) => item.id !== turn.id), turn].slice(-10)
+        latest.suggestions = suggestions
+        latest.generation.notice = notice ?? null
+        if (await updateRun(latest, expectedRevision)) return { state: latest, summary: null }
+      }
+      throw new TRPCError({ code: 'CONFLICT', message: '对话更新冲突，请重试；已生成的回答不会重复扣取模型调用。' })
     }
     for (let attempt = 0; attempt < 3; attempt++) {
       const latest = await requireRun(input.runId)

@@ -186,3 +186,57 @@
   .generative-app.has-product-image .generative-quick-replies > span,
   .generative-app.has-product-image .generative-command-hint { color: var(--paper-100); text-shadow: 0 2px 8px rgba(0,0,0,.4); }
 }
+
+.generative-conversation-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.generative-conversation-actions .button { min-height: 44px; padding: 8px 12px; font-size: 12px; }
+.role-conversation-backdrop { position: fixed; inset: 0; z-index: 65; display: grid; place-items: center; padding: 24px; background: rgba(20,18,38,.68); backdrop-filter: blur(10px); }
+.role-conversation-modal { width: min(760px, 100%); max-height: 92dvh; overflow-y: auto; padding: 24px; border: 1px solid rgba(255,255,255,.5); border-radius: 24px; background: var(--panel-bg); box-shadow: 0 28px 90px rgba(15,13,32,.38); }
+.role-conversation-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.role-conversation-header > div > span { display: flex; align-items: center; gap: 7px; color: var(--forest-700); font-size: 12px; font-weight: 800; }
+.role-conversation-header h2 { margin-top: 7px; color: var(--forest-950); font-family: "Noto Serif SC", serif; font-size: 27px; line-height: 1.35; }
+.role-conversation-header p { margin-top: 5px; color: var(--text-secondary); font-size: 12px; }
+.role-conversation-header .icon-button { flex: 0 0 44px; }
+.role-conversation-question { margin: 18px 0 14px; padding: 14px 16px; border-radius: 15px; color: var(--paper-50); background: var(--forest-950); }
+.role-conversation-question span { color: var(--honey-100); font-size: 11px; font-weight: 750; }
+.role-conversation-question p { margin-top: 5px; font-size: 15px; line-height: 1.65; }
+.role-conversation-replies { display: grid; gap: 12px; }
+.role-reply-card { display: flex; align-items: flex-start; gap: 13px; padding: 16px; border: 1px solid var(--line); border-radius: 17px; background: var(--paper-50); animation: role-reply-in 180ms ease-out both; }
+.role-reply-card.role-friend,
+.role-reply-card.role-chicken { background: var(--honey-100); }
+.role-reply-card.role-father,
+.role-reply-card.role-mother,
+.role-reply-card.role-bill { background: var(--forest-100); }
+.role-reply-avatar { display: grid; place-items: center; width: 48px; height: 48px; flex: 0 0 48px; border-radius: 50%; color: var(--paper-50); background: var(--forest-700); font-size: 18px; font-weight: 850; }
+.role-friend .role-reply-avatar,
+.role-chicken .role-reply-avatar { color: var(--forest-950); background: var(--honey-500); }
+.role-reply-content { flex: 1; min-width: 0; }
+.role-reply-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.role-reply-heading strong { color: var(--forest-800); font-size: 14px; }
+.role-reply-heading > span { color: var(--text-secondary); font-size: 11px; }
+.role-reply-heading em { margin-left: auto; padding: 3px 7px; border-radius: 999px; color: var(--forest-700); background: var(--forest-100); font-size: 10px; font-style: normal; font-weight: 800; }
+.role-reply-traits { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.role-reply-traits span { padding: 2px 7px; border-radius: 999px; color: var(--text-secondary); background: rgba(255,255,255,.66); font-size: 10px; }
+.role-reply-content > p { margin-top: 9px; color: var(--text-main); font-size: 15px; line-height: 1.75; }
+.role-reply-loading p { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); }
+.role-thinking-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--honey-500); animation: role-thinking 700ms ease-in-out infinite alternate; }
+.role-conversation-retry { width: 100%; min-height: 44px; margin-top: 12px; }
+.role-conversation-modal .generative-quick-replies { margin: 16px 0 12px; }
+.role-conversation-modal .generative-quick-replies button { min-height: 44px; font-size: 12px; }
+.role-conversation-composer { display: grid; grid-template-columns: minmax(0, 1fr) 46px; gap: 9px; margin-top: 12px; padding: 7px; border: 1px solid var(--forest-700); border-radius: 15px; background: var(--paper-50); }
+.role-conversation-composer input { min-width: 0; min-height: 46px; padding: 8px 10px; border: 0; outline: 0; color: var(--text-main); background: transparent; font-size: 14px; }
+.role-conversation-composer .icon-button { width: 46px; height: 46px; color: var(--paper-50); background: var(--forest-800); }
+.role-conversation-hint { display: block; margin-top: 9px; color: var(--text-secondary); font-size: 11px; line-height: 1.6; text-align: center; }
+@keyframes role-reply-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes role-thinking { from { opacity: .35; transform: scale(.8); } to { opacity: 1; transform: scale(1.2); } }
+@media (max-width: 760px) {
+  .role-conversation-backdrop { place-items: end center; padding: 0; }
+  .role-conversation-modal { width: 100%; max-height: 92dvh; padding: 17px 16px max(18px, env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; }
+  .role-conversation-header h2 { font-size: 22px; }
+  .role-conversation-header p { font-size: 11px; }
+  .role-conversation-question { margin-top: 14px; padding: 12px 14px; }
+  .role-reply-card { gap: 10px; padding: 13px 12px; }
+  .role-reply-avatar { width: 42px; height: 42px; flex-basis: 42px; font-size: 16px; }
+  .role-reply-heading > span { font-size: 10px; }
+  .role-reply-content > p { font-size: 14px; }
+  .role-conversation-modal .generative-quick-replies button { font-size: 11px; }
+}

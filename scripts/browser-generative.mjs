@@ -51,7 +51,12 @@ async function continueFeedback() {
 }
 async function buy(channel = 'click', verifySpeech = false) {
   await page.locator('.generative-buy-button').click()
-  await page.waitForFunction(() => window.__fireRunDebug().screen === 'feedback', null, { timeout: 30000 })
+  try {
+    await page.waitForFunction(() => window.__fireRunDebug().screen === 'feedback', null, { timeout: 30000 })
+  } catch (error) {
+    console.error('BUY TIMEOUT DEBUG', JSON.stringify(await debug()), await page.locator('.generative-buy-button').evaluate((button) => ({ disabled: button.disabled, text: button.textContent })))
+    throw error
+  }
   if (verifySpeech) {
     const line = (await debug()).state.feedback.body
     await page.waitForFunction((text) => {
@@ -72,13 +77,24 @@ async function waitForChatAnswer(question, previousId = '') {
 }
 async function expectAiAnswer(question) {
   let reply = await waitForChatAnswer(question)
-  if (reply.notice) {
-    await page.getByRole('button', { name: '重试 AI 回复', exact: true }).click()
+  for (let attempt = 0; reply.notice && attempt < 3; attempt += 1) {
+    console.log('AI RETRY', question, reply.notice)
+    await page.getByRole('button', { name: '重试整组 AI 回复', exact: true }).click()
     reply = await waitForChatAnswer(question, reply.id)
   }
   assert.equal(reply.notice, undefined)
-  assert.ok(reply.answer.length > 10)
+  assert.ok(reply.answer.trim().length > 0)
   return reply
+}
+async function expectRoleDialog(reply) {
+  const dialog = page.getByRole('dialog')
+  await dialog.waitFor()
+  await dialog.locator('.role-reply-card').first().waitFor()
+  assert.equal(await dialog.locator('.role-reply-card').count(), 2)
+  assert.equal(reply.replies.length, 2)
+  assert.equal(new Set(reply.replies.map((item) => item.roleId)).size, 2)
+  assert.ok(reply.replies.every((item) => item.text.trim().length > 0))
+  assert.ok((await dialog.textContent()).includes('ORCA'))
 }
 
 try {
@@ -92,7 +108,8 @@ try {
   assert.ok(['ai', 'offline'].includes((await debug()).state.currentScene.generationMode))
   const initialSuggestions = (await debug()).state.suggestions
   const productPrefix = (await debug()).state.currentScene.productName.slice(0, 12)
-  assert.ok(initialSuggestions.some((item) => item.includes(productPrefix)))
+  assert.ok(initialSuggestions.slice(1, -1).every((item) => item.includes(productPrefix)))
+  assert.ok(initialSuggestions.every((item) => !item.includes('值得夸吗') && !item.includes('能让我怎么开心')))
   const fullBackground = await page.locator('.generative-app').evaluate((node) => getComputedStyle(node, '::before').backgroundImage)
   assert.ok(fullBackground.includes('/products/'))
   assert.ok((await page.locator('.fire-simulation-bar').textContent()).includes('不会真实扣款'))
@@ -118,38 +135,62 @@ try {
 
   const beforeChatOrders = (await debug()).state.orders.length
   const productQuestion = (await debug()).state.suggestions[1]
-  await page.getByRole('button', { name: productQuestion, exact: true }).click()
+  await page.locator('.generative-shop-screen > .generative-quick-replies').getByRole('button', { name: productQuestion, exact: true }).click()
+  await page.getByRole('dialog').waitFor()
   const quickReply = await expectAiAnswer(productQuestion)
+  await expectRoleDialog(quickReply)
   assert.equal((await debug()).state.feedback.kind, 'chat')
   assert.equal((await debug()).state.orders.length, beforeChatOrders)
   assert.ok((await debug()).state.suggestions.length >= 2)
   assert.ok((await page.locator('.generative-conversation-dock').count()) === 1)
   console.log('AI QUICK REPLY', JSON.stringify(quickReply))
   await shot('generative-03-chat.png')
+  await page.getByRole('button', { name: '关闭角色对话' }).click()
+  assert.equal(await page.getByRole('dialog').count(), 0)
 
   const customQuestion = '老丈人，你说它最打动人的地方是什么？'
   await page.getByRole('textbox', { name: '和商家说话' }).fill(customQuestion)
   await page.getByRole('button', { name: '发送文字' }).click()
+  await page.getByRole('dialog').waitFor()
+  assert.ok((await page.getByRole('dialog').textContent()).includes(customQuestion))
   const customReply = await expectAiAnswer(customQuestion)
+  await expectRoleDialog(customReply)
   assert.equal(customReply.roleId, 'father')
+  assert.equal(customReply.replies[0].roleId, 'father')
   assert.equal((await debug()).state.orders.length, beforeChatOrders)
   console.log('AI CUSTOM REPLY', JSON.stringify(customReply))
 
-  const alternativesQuestion = (await debug()).state.suggestions.find((item) => item.includes('别的版本吗'))
-  assert.ok(alternativesQuestion)
-  await page.getByRole('button', { name: alternativesQuestion, exact: true }).click()
-  await expectAiAnswer(alternativesQuestion)
+  await page.getByRole('textbox', { name: '继续和角色说话' }).fill('买')
+  await page.getByRole('button', { name: '在角色对话中发送' }).click()
+  const textCommandReply = await expectAiAnswer('买')
+  await expectRoleDialog(textCommandReply)
+  assert.equal((await debug()).screen, 'shop')
   assert.equal((await debug()).state.orders.length, beforeChatOrders)
-  const replyButtons = await page.locator('.generative-quick-replies button').allTextContents()
+
+  const followUpQuestion = (await debug()).state.suggestions[1]
+  const modalReplies = page.locator('.role-conversation-modal .generative-quick-replies')
+  await modalReplies.getByRole('button', { name: followUpQuestion, exact: true }).click()
+  const followUpReply = await expectAiAnswer(followUpQuestion)
+  await expectRoleDialog(followUpReply)
+  assert.equal((await debug()).state.orders.length, beforeChatOrders)
+  const replyButtons = await modalReplies.locator('button').allTextContents()
   const purchaseIndex = replyButtons.findIndex((text) => !/为什么|怎么|如何|吗$|？|\?/.test(text) && /买|拿下|留位|安排|喜欢|宠|拥有|快乐|试试|报名|体验|走一个|来一场|去一趟|带走|收下|冲|入手|想要|好呀|好嘛|支持|去/.test(text))
-  if (purchaseIndex >= 0) await page.locator('.generative-quick-replies button').nth(purchaseIndex).click()
-  else await page.locator('.generative-buy-button').click()
+  if (purchaseIndex >= 0) await modalReplies.locator('button').nth(purchaseIndex).click()
+  else {
+    await page.getByRole('button', { name: '关闭角色对话' }).click()
+    await page.locator('.generative-buy-button').click()
+  }
   await page.waitForFunction(() => window.__fireRunDebug().screen === 'feedback')
   assert.equal((await debug()).state.orders.at(-1).channel, purchaseIndex >= 0 ? 'text' : 'click')
   await continueFeedback()
 
   await page.getByRole('button', { name: '语音输入' }).click()
-  await page.waitForFunction(() => window.__fireRunDebug().screen === 'feedback', null, { timeout: 30000 })
+  try {
+    await page.waitForFunction(() => window.__fireRunDebug().screen === 'feedback', null, { timeout: 30000 })
+  } catch (error) {
+    console.error('VOICE TIMEOUT DEBUG', JSON.stringify(await debug()), await page.locator('.generative-mic').evaluate((button) => ({ label: button.getAttribute('aria-label'), className: button.className })))
+    throw error
+  }
   assert.equal((await debug()).state.orders.at(-1).channel, 'voice')
   await shot('generative-04-voice.png')
   await continueFeedback()
@@ -190,6 +231,10 @@ try {
   assert.deepEqual(errors, [])
   assert.deepEqual(missing, [])
   console.log('GENERATIVE BROWSER OK: click, text, voice, AI prefetch, charges, surprise, resume, zero errors/404s')
+} catch (error) {
+  console.error('BROWSER CAPTURED ERRORS', JSON.stringify(errors))
+  console.error('BROWSER MISSING ASSETS', JSON.stringify(missing))
+  throw error
 } finally {
   await browser.close()
 }

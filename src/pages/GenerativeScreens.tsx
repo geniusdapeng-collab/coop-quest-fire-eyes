@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, BadgeCheck, ChevronRight, Eye, History, Mic, Pause, Play, RotateCcw, Send, ShieldCheck, ShoppingBag, Sparkles, Square, X } from 'lucide-react'
-import type { ConversationTurn, FinalSummary, GenerationMode, IntentType, InteractionChannel, RunState, SceneSpec, UpsellSpec } from '@contracts/generative'
+import type { ConversationTurn, FinalSummary, GenerationMode, IntentType, InteractionChannel, RoleReply, RunState, SceneSpec, UpsellSpec } from '@contracts/generative'
 import { getPersona } from '@contracts/personas'
 import { useSpeakLines } from '@/generative/use-offline-speech'
-import { intentForQuickReply, intentFromText } from '@/generative/intent'
+import { intentForQuickReply } from '@/generative/intent'
 
 export function money(value: number): string {
   return value.toLocaleString('zh-CN', { minimumFractionDigits: value % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })
@@ -31,12 +31,12 @@ function TypewriterText({ text }: { text: string }) {
   return <><span className="sr-only">{text}</span><span aria-hidden="true">{text.slice(0, count)}{count < text.length && <i className="type-cursor" />}</span></>
 }
 
-function QuickReplies({ suggestions, onIntent, busy }: { suggestions: string[]; onIntent: (type: IntentType, channel: InteractionChannel, text?: string) => void; busy: boolean }) {
-  return <div className="generative-quick-replies"><span>AI 快捷回复</span><div>{suggestions.map((suggestion) => <button key={suggestion} disabled={busy} onClick={() => onIntent(intentForQuickReply(suggestion), 'text', suggestion)}>{suggestion}</button>)}</div></div>
+function QuickReplies({ suggestions, onIntent, busy, label = 'AI 快捷回复' }: { suggestions: string[]; onIntent: (type: IntentType, channel: InteractionChannel, text?: string) => void; busy: boolean; label?: string }) {
+  return <div className="generative-quick-replies"><span>{label}</span><div>{suggestions.map((suggestion) => <button key={suggestion} disabled={busy} onClick={() => onIntent(intentForQuickReply(suggestion), 'text', suggestion)}>{suggestion}</button>)}</div></div>
 }
 
 function RoleDirectorPanel({ scene, latest, generation }: { scene: SceneSpec; latest?: ConversationTurn; generation: RunState['generation'] }) {
-  const lines = [...scene.cast, ...(latest ? [{ roleId: latest.roleId, line: latest.answer, emotion: 'happy' as const }] : [])]
+  const lines = [...scene.cast, ...(latest?.replies?.map((reply) => ({ roleId: reply.roleId, line: reply.text, emotion: reply.emotion })) ?? (latest ? [{ roleId: latest.roleId, line: latest.answer, emotion: 'happy' as const }] : []))]
   return <details className="generative-director-panel">
     <summary><Eye size={16} />ORCA 角色幕后 · {generation.active === 'ai' ? 'AI 在线生成' : '本地生成'}</summary>
     <div className="generative-generation-meta"><span>场景源：{scene.generationMode === 'ai' ? 'AI 实时生成' : '本地降级'}</span><span>已生成 {generation.generatedCount} 章</span><span>Seed：{scene.seed}</span>{generation.notice && <small>{generation.notice}</small>}</div>
@@ -45,6 +45,103 @@ function RoleDirectorPanel({ scene, latest, generation }: { scene: SceneSpec; la
       return <article key={`${line.roleId}-${index}`}><div className="generative-persona-heading"><strong>{persona.name}</strong><span>{persona.archetype}</span><em>{line.emotion ?? 'neutral'}</em></div><p>{persona.desire}</p><div className="generative-traits">{Object.entries(persona.traits).map(([trait, value]) => <span key={trait}><small>{trait}</small><i><b style={{ width: `${value * 100}%` }} /></i></span>)}</div></article>
     })}</div>
   </details>
+}
+
+const TRAIT_LABELS: Record<string, string> = {
+  openness: '开放',
+  conscientiousness: '尽责',
+  extraversion: '外向',
+  agreeableness: '宜人',
+  neuroticism: '敏感',
+}
+
+function RoleReplyCard({ reply }: { reply: RoleReply }) {
+  const persona = getPersona(reply.roleId)
+  const traits = Object.entries(persona.traits).sort((a, b) => b[1] - a[1]).slice(0, 2)
+  return <article className={`role-reply-card role-${reply.roleId}`}>
+    <span className="role-reply-avatar" aria-hidden="true">{persona.name.slice(0, 1)}</span>
+    <div className="role-reply-content">
+      <div className="role-reply-heading"><strong>{persona.name}</strong><span>{persona.archetype}</span><em>{reply.notice ? '本地接话' : 'AI 实时'}</em></div>
+      <div className="role-reply-traits" aria-label="ORCA 人格特质">{traits.map(([trait, value]) => <span key={trait}>{TRAIT_LABELS[trait]} {Math.round(value * 100)}%</span>)}</div>
+      <p><TypewriterText text={reply.text} /></p>
+    </div>
+  </article>
+}
+
+export function RoleConversationModal({ scene, turn, suggestions, busy, onClose, onIntent }: {
+  scene: SceneSpec
+  turn?: ConversationTurn
+  suggestions: string[]
+  busy: boolean
+  onClose: () => void
+  onIntent: (type: IntentType, channel: InteractionChannel, text?: string) => void
+}) {
+  const [text, setText] = useState('')
+  const dialogRef = useRef<HTMLElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  const pending = turn?.answer === '正在组织语言…'
+  const replies = pending || !turn ? [] : turn.replies ?? [{ roleId: turn.roleId, text: turn.answer, emotion: 'neutral' as const, notice: turn.notice }]
+  const loadingRoles = [...scene.cast.map((line) => line.roleId), 'father', 'friend'].filter((roleId, index, all) => all.indexOf(roleId) === index).slice(0, 2)
+
+  useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    closeRef.current?.focus()
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        onCloseRef.current()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), input, summary, [tabindex]:not([tabindex="-1"])') ?? [])
+      const first = focusable[0]
+      const last = focusable.at(-1)
+      if (!first || !last) return
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      document.body.style.overflow = previousOverflow
+      previousFocus?.focus()
+    }
+  }, [])
+
+  const submit = () => {
+    const value = text.trim()
+    if (!value || busy) return
+    onIntent('chat', 'text', value)
+    setText('')
+  }
+
+  return <div className="role-conversation-backdrop" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+    <section ref={dialogRef} className="role-conversation-modal" role="dialog" aria-modal="true" aria-labelledby="role-conversation-title" aria-describedby="role-conversation-question">
+      <header className="role-conversation-header">
+        <div><span><Eye size={16} />ORCA 角色对话</span><h2 id="role-conversation-title">两位角色，一起接住你的问题</h2><p>{scene.productName} · 不同人格，不同立场</p></div>
+        <button ref={closeRef} className="icon-button" aria-label="关闭角色对话" onClick={onClose}><X size={19} /></button>
+      </header>
+      <div className="role-conversation-question" id="role-conversation-question"><span>你刚刚说</span><p>{turn?.question ?? '正在把你的问题带给角色…'}</p></div>
+      <div className="role-conversation-replies" aria-live="polite">
+        {pending ? loadingRoles.map((roleId) => {
+          const persona = getPersona(roleId)
+          return <article className="role-reply-card role-reply-loading" key={roleId}><span className="role-reply-avatar">{persona.name.slice(0, 1)}</span><div className="role-reply-content"><div className="role-reply-heading"><strong>{persona.name}</strong><span>{persona.archetype}</span></div><p><i className="role-thinking-dot" />正在用自己的视角组织语言…</p></div></article>
+        }) : replies.map((reply) => <RoleReplyCard key={reply.roleId} reply={reply} />)}
+      </div>
+      {turn?.notice && !pending && <button className="button ghost role-conversation-retry" disabled={busy} onClick={() => onIntent('chat', 'text', turn.question)}>重试整组 AI 回复</button>}
+      <QuickReplies suggestions={suggestions} onIntent={onIntent} busy={busy} label="继续追问 · 随商品变化" />
+      <div className="role-conversation-composer">
+        <input value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); submit() } }} placeholder="继续问，或点名“老丈人”“闺蜜”" aria-label="继续和角色说话" />
+        <button className="icon-button" aria-label="在角色对话中发送" title="发送给两位角色" disabled={busy || !text.trim()} onClick={submit}><Send size={18} /></button>
+      </div>
+      <span className="role-conversation-hint">文字只发起讨论，不会自动下单；购买请明确点击“就买”或商品按钮。</span>
+    </section>
+  </div>
 }
 
 export function GenerativeStart({ onStart, busy }: { onStart: (salary: number) => void; busy: boolean }) {
@@ -77,6 +174,7 @@ export function GenerativeShop({
   busy,
   listening,
   onVoice,
+  onOpenConversation,
   generationMode,
   conversation,
   suggestions,
@@ -89,6 +187,7 @@ export function GenerativeShop({
   busy: boolean
   listening: boolean
   onVoice: () => void
+  onOpenConversation: () => void
   generationMode: GenerationMode
   conversation: ConversationTurn[]
   suggestions: string[]
@@ -98,14 +197,16 @@ export function GenerativeShop({
   const latest = conversation.at(-1)
   const latestForScene = latest?.chapter === scene.chapter ? latest : undefined
   const replyPending = latestForScene?.answer === '正在组织语言…'
-  const speechLines = latestForScene && !replyPending
-    ? [{ roleId: latestForScene.roleId, line: latestForScene.answer }]
-    : scene.cast
+  const speechLines = replyPending
+    ? []
+    : latestForScene
+      ? latestForScene.replies?.map((reply) => ({ roleId: reply.roleId, line: reply.text, emotion: reply.emotion })) ?? [{ roleId: latestForScene.roleId, line: latestForScene.answer }]
+      : scene.cast
   useSpeakLines(speechLines)
   const submit = () => {
     const value = text.trim()
-    if (!value) return
-    onIntent(intentFromText(value), 'text', value)
+    if (!value || busy) return
+    onIntent('chat', 'text', value)
     setText('')
   }
   return <div className="screen generative-shop-screen">
@@ -119,7 +220,7 @@ export function GenerativeShop({
     </div>
     <div className="generative-upsells">{scene.upsells.map((item) => <UpsellChip key={item.id} item={item} checked={selected.includes(item.id)} onChange={(checked) => onSelect(checked ? [...selected, item.id] : selected.filter((id) => id !== item.id))} />)}</div>
     <div className="generative-cast-list">{scene.cast.map((line, index) => <CastBubble key={`${line.roleId}-${index}`} roleId={line.roleId} line={line} />)}</div>
-    {latestForScene && <div className="generative-conversation-dock" aria-live="polite"><span>{replyPending ? '正在组织语言' : latestForScene.notice ? '降级回复' : 'AI 实时回复'} · {getPersona(latestForScene.roleId).name}</span><p><TypewriterText text={latestForScene.answer} /></p>{latestForScene.notice && !replyPending && <button className="button ghost generative-retry-button" disabled={busy} onClick={() => onIntent('chat', 'text', latestForScene.question)}>重试 AI 回复</button>}</div>}
+    {latestForScene && <div className="generative-conversation-dock" aria-live="polite"><span>{replyPending ? '两位角色正在组织语言' : latestForScene.notice ? '角色讨论 · 部分降级' : `AI 角色讨论 · ${latestForScene.replies?.length ?? 1} 位角色`}</span><p><TypewriterText text={latestForScene.answer} /></p><div className="generative-conversation-actions"><button className="button ghost" disabled={replyPending} onClick={onOpenConversation}>展开角色对话</button>{latestForScene.notice && !replyPending && <button className="button ghost" disabled={busy} onClick={() => onIntent('chat', 'text', latestForScene.question)}>重试整组回复</button>}</div></div>}
     <QuickReplies suggestions={suggestions} onIntent={onIntent} busy={busy} />
     <RoleDirectorPanel scene={scene} latest={latestForScene} generation={generation} />
     <div className="generative-buy-zone">
@@ -127,11 +228,11 @@ export function GenerativeShop({
       <div className="generative-secondary-actions"><button className="button ghost" onClick={() => onIntent('skip', 'click')}><RotateCcw size={16} />换一批</button><button className="button ghost" onClick={() => onIntent('end', 'click')}><History size={16} />今天先逛到这里</button></div>
     </div>
     <div className="generative-command-bar">
-      <input value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') submit() }} placeholder="说“买”“换一批”“为什么推荐”，或主动结束" aria-label="和商家说话" />
-      <button className="icon-button" title="发送文字" aria-label="发送文字" onClick={submit}><Send size={18} /></button>
+      <input value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') submit() }} placeholder="问问这件商品，两位角色一起回答" aria-label="和商家说话" />
+      <button className="icon-button" title="发送给两位角色" aria-label="发送文字" disabled={busy || !text.trim()} onClick={submit}><Send size={18} /></button>
       <button className={`icon-button generative-mic ${listening ? 'listening' : ''}`} title={listening ? '停止并识别' : '按住说话'} aria-label={listening ? '停止并识别' : '语音输入'} onClick={onVoice}>{listening ? <Square size={17} /> : <Mic size={19} />}</button>
     </div>
-    <span className="generative-command-hint">{listening ? '正在听你说“买”…' : '点击下单也只要一下；想聊天就直接说。'}</span>
+    <span className="generative-command-hint">{listening ? '正在听你说“买”…' : '发送文字会弹出双角色讨论，不会自动下单。'}</span>
   </div>
 }
 
@@ -165,5 +266,5 @@ export function GenerativeSettlement({ state, summary, onResume, onRestart }: { 
 }
 
 export function GenerativePause({ onResume, onExit }: { onResume: () => void; onExit: () => void }) {
-  return <div className="fire-pause-backdrop"><div className="fire-pause-card"><Pause size={28} /><h2>快乐先暂停一下</h2><p>副本和订单都保存在服务端，回来时接着逛。</p><button className="button primary full" onClick={onResume}>继续这一局</button><button className="button secondary full" onClick={onExit}>保存并回到首页</button><button className="button ghost full" onClick={onResume}><X size={16} />关闭</button></div></div>
+  return <div className="fire-pause-backdrop"><div className="fire-pause-card"><Pause size={28} /><h2>快乐先暂停一下</h2><p>副本和订单都保存在服务端，回来时接着逛。</p><button className="button primary full" onClick={onResume}>继续这一局</button><button className="button secondary full" onClick={onExit}>保存并回到首页</button><button className="button ghost full" onClick={onResume}><X size={16} /></button></div></div>
 }

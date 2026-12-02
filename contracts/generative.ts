@@ -25,6 +25,13 @@ export interface CastLine {
   emotion?: RoleEmotion
 }
 
+export interface RoleReply {
+  roleId: string
+  text: string
+  emotion: RoleEmotion
+  notice?: string
+}
+
 export interface ConversationTurn {
   id: string
   chapter: number
@@ -34,6 +41,7 @@ export interface ConversationTurn {
   channel: InteractionChannel
   suggestions: string[]
   notice?: string
+  replies?: RoleReply[]
 }
 
 export interface SceneSpec {

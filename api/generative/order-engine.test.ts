@@ -13,8 +13,10 @@ describe('无限生成订单引擎', () => {
   it('快捷回复绑定当前商品而不是通用模板', () => {
     const scene = makeOfflineScene('quick-reply', 2)
     const suggestions = suggestionsForScene(scene)
-    expect(suggestions.some((item) => item.includes(scene.productName.slice(0, 12)))).toBe(true)
-    expect(suggestions.some((item) => item.includes('开心'))).toBe(true)
+    const short = scene.productName.slice(0, 12)
+    expect(suggestions).toHaveLength(5)
+    expect(suggestions.slice(1, -1).every((item) => item.includes(short))).toBe(true)
+    expect(suggestions.some((item) => item === `${short}值得夸吗？`)).toBe(false)
   })
 
   it('点击、文字和语音使用同一个订单规则', () => {

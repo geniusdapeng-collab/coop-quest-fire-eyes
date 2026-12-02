@@ -1,12 +1,13 @@
 import { generateObject, generateText } from 'ai'
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
-import type { SceneSpec } from '../../contracts/generative'
+import type { RoleEmotion, RoleReply, SceneSpec } from '../../contracts/generative'
 import { AiSceneBatchSchema, AiSceneSchema, toSceneSpec, validateBusinessRules, type AiScene } from './schema'
 import { makeOfflineScene } from './offline'
 import { listModels, classifyAiError, AiUnavailable, AiMisconfigured, ContentRejected } from '../ai/ai-client'
 import { customModelId, kimiGw } from '../ai/provider'
-import { PERSONA_MAP } from '../../contracts/personas'
+import { PERSONA_MAP, type PersonaCard } from '../../contracts/personas'
 import { log } from '../lib/logger'
+import { suggestionsForScene } from './suggestions'
 
 const AI_SCENE_TIMEOUT_MS = 45_000
 const AI_REPLY_TIMEOUT_MS = 30_000
@@ -180,23 +181,60 @@ export async function generateNextScene(seed: string, chapter: number, recentTit
   }
 }
 
-export async function generateRoleReply(scene: SceneSpec, question: string, history: { question: string; answer: string }[] = []): Promise<{ text: string; roleId: string; suggestions: string[]; notice: string | null }> {
-  const aliases: Record<string, string[]> = {
-    father: ['老丈人', '岳父', '数学老师'],
-    mother: ['丈母娘', '岳母'],
-    chicken: ['小鸡', '鸡宝'],
-    dragon: ['恶龙', '龙龙'],
-    friend: ['闺蜜'],
+const ROLE_ALIASES: Record<string, string[]> = {
+  father: ['老丈人', '岳父', '数学老师'],
+  mother: ['丈母娘', '岳母'],
+  chicken: ['小鸡', '鸡宝'],
+  dragon: ['恶龙', '龙龙'],
+  friend: ['闺蜜'],
+}
+
+function namedRole(question: string): PersonaCard | undefined {
+  const aliasRoleEntry = Object.entries(ROLE_ALIASES).find(([, names]) => names.some((name) => question.includes(name)))
+  return aliasRoleEntry ? PERSONA_MAP.get(aliasRoleEntry[0]) : [...PERSONA_MAP.values()].find((persona) => question.includes(persona.name))
+}
+
+function sceneLeadRole(scene: SceneSpec): PersonaCard {
+  return PERSONA_MAP.get(scene.cast[0]?.roleId) ?? PERSONA_MAP.get('merchant')!
+}
+
+export function selectRoleSpeakers(scene: SceneSpec, question: string): string[] {
+  const primary = namedRole(question) ?? sceneLeadRole(scene)
+  let secondary: PersonaCard | undefined
+  if (primary.id === 'friend') secondary = PERSONA_MAP.get('father')
+  else if (primary.id === 'father') secondary = PERSONA_MAP.get('friend')
+  else if (/值|贵|价格|预算|划算|分期|续费|会员|买吗|要买/.test(question)) secondary = PERSONA_MAP.get('father')
+  else secondary = PERSONA_MAP.get(scene.cast[1]?.roleId) ?? PERSONA_MAP.get('friend')
+  if (!secondary || secondary.id === primary.id) {
+    secondary = ['friend', 'father', 'mother', 'merchant', 'chicken']
+      .map((roleId) => PERSONA_MAP.get(roleId)!)
+      .find((persona) => persona.id !== primary.id)
   }
-  const aliasRoleEntry = Object.entries(aliases).find(([, names]) => names.some((name) => question.includes(name)))
-  const namedRole = aliasRoleEntry ? PERSONA_MAP.get(aliasRoleEntry[0]) : [...PERSONA_MAP.values()].find((persona) => question.includes(persona.name))
-  const speaker = namedRole ?? PERSONA_MAP.get(scene.cast[0]?.roleId) ?? PERSONA_MAP.get('merchant')!
-  const followUps = [
-    `就买${scene.productName.slice(0, 12)}`,
-    `${scene.productName.slice(0, 12)}适合我吗？`,
-    `${scene.productName.slice(0, 12)}还有别的版本吗？`,
-    '今天先逛到这里',
-  ]
+  return [primary.id, secondary!.id]
+}
+
+function emotionForRole(roleId: string): RoleEmotion {
+  if (roleId === 'father') return 'stern'
+  if (roleId === 'mother') return 'sharp'
+  if (roleId === 'friend') return 'soft'
+  if (roleId === 'chicken') return 'happy'
+  if (['merchant', 'host', 'group', 'upsell'].includes(roleId)) return 'excited'
+  return 'neutral'
+}
+
+function fallbackRoleText(scene: SceneSpec, question: string, speaker: PersonaCard): string {
+  const shortQuestion = question.slice(0, 32)
+  const shortProduct = scene.productName.slice(0, 16)
+  if (speaker.id === 'father') return `你问“${shortQuestion}”，我先看${scene.basePrice}元能换来多少真实使用。${shortProduct}可以喜欢，但别被热闹替你决定。`
+  if (speaker.id === 'friend') return `我懂你被${shortProduct}打动的点：${scene.emotionalReward}。你的喜欢值得被听见，我们可以慢慢把细节问清楚。`
+  if (speaker.id === 'mother') return `话都说得漂亮，${scene.basePrice}元也是真金白银。${shortProduct}哪里值、哪里只是包装，记到账上再看。`
+  if (speaker.id === 'chicken') return `咕！${shortProduct}最让人开心的是“${scene.emotionalReward}”。先听听自己是不是真的想要，不用赶着回答。`
+  return `你问“${shortQuestion}”。${scene.emotionalReward}，这是${shortProduct}最打动人的地方；页面没写的细节，我不会替你编。`
+}
+
+export async function generateRoleReply(scene: SceneSpec, question: string, history: { question: string; answer: string }[] = [], forcedRoleId?: string): Promise<{ text: string; roleId: string; suggestions: string[]; notice: string | null; emotion: RoleEmotion }> {
+  const speaker = (forcedRoleId ? PERSONA_MAP.get(forcedRoleId) : namedRole(question)) ?? sceneLeadRole(scene)
+  const followUps = suggestionsForScene(scene, history.length + 1, [question, ...history.map((turn) => turn.question)])
   try {
     const model = await defaultModel()
     const result = await generateText({
@@ -205,24 +243,37 @@ export async function generateRoleReply(scene: SceneSpec, question: string, hist
 ORCA BigFive 人格：${JSON.stringify(speaker.traits)}。
 角色目标：${speaker.desire}。说话风格：${speaker.speakingStyle}。
 只谈当前虚构商品、订单和玩家感受，不提供真实财务建议，不编造额外优惠，不引导真实支付。
-当前商品：${scene.productName}；当前价格：${scene.basePrice} 元；生活想象：${scene.emotionalReward}。
+当前商品：${scene.productName}；当前价格：${scene.basePrice} 元；运费：${scene.shipping} 元；展示优惠：${scene.discount} 元。
+营销剧本：${scene.salesPitch}。生活想象：${scene.emotionalReward}。
+附加项：${JSON.stringify(scene.upsells)}。后续费用：${JSON.stringify(scene.futureCharges)}。
 最近对话：${JSON.stringify(history)}。
 玩家刚刚说：${question}。
-请完全用该人格回答，最多 100 字，具体、有情绪，像真实角色而不是客服模板。只输出回答正文，不要 JSON、不要解释。`,
+另一位角色也会同时回答。请直接亮出你的立场和具体细节，不要主持、不要复述问题、不要模仿客服。资料没写的参数或规则要明确说未注明，不能编造。
+请完全用该人格回答，用 30—100 字给出有细节、有立场的回答。只输出回答正文，不要 JSON、不要解释。`,
       providerOptions: { 'kimi-gw': { max_completion_tokens: 420, reasoning_effort: 'low' } },
       abortSignal: AbortSignal.timeout(AI_REPLY_TIMEOUT_MS),
     })
     const text = result.text.trim()
     if (!text) throw new Error('Empty role reply')
-    return { text, roleId: speaker.id, suggestions: followUps, notice: null }
+    return { text, roleId: speaker.id, suggestions: followUps, notice: null, emotion: emotionForRole(speaker.id) }
   } catch (error) {
     const classified = classifyAiError(error)
     log.warn('AI role reply degraded', { errorType: classified.name, reason: classified.message, roleId: speaker.id, sceneId: scene.id })
     return {
-      text: `你问“${question}”。${scene.emotionalReward}，这才是这件商品最打动人的地方。喜欢可以进一步了解，不必为了被推荐而勉强自己。`,
+      text: fallbackRoleText(scene, question, speaker),
       roleId: speaker.id,
       suggestions: followUps,
       notice: replyDegradationMessage(error),
+      emotion: emotionForRole(speaker.id),
     }
+  }
+}
+
+export async function generateRoleReplies(scene: SceneSpec, question: string, history: { question: string; answer: string }[] = []): Promise<{ replies: RoleReply[]; suggestions: string[] }> {
+  const roleIds = selectRoleSpeakers(scene, question)
+  const generated = await Promise.all(roleIds.map((roleId) => generateRoleReply(scene, question, history, roleId)))
+  return {
+    replies: generated.map((reply) => ({ roleId: reply.roleId, text: reply.text, emotion: reply.emotion, notice: reply.notice ?? undefined })),
+    suggestions: generated[0]?.suggestions ?? suggestionsForScene(scene),
   }
 }

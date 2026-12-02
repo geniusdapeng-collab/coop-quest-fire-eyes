@@ -1,16 +1,8 @@
 import type { FinalSummary, RunIntent, RunState, SceneSpec } from '../../contracts/generative'
 import { makeOfflineScene } from './offline'
+import { suggestionsForScene } from './suggestions'
 
-export function suggestionsForScene(scene: SceneSpec): string[] {
-  const shortName = scene.productName.slice(0, 12)
-  return [
-    `就买${shortName}`,
-    `${shortName}能让我怎么开心？`,
-    `${shortName}还有别的版本吗？`,
-    `${shortName}值得夸吗？`,
-    '今天先逛到这里',
-  ]
-}
+export { suggestionsForScene } from './suggestions'
 
 export function createInitialRun(id: string, seed: string, salary = 6000): RunState {
   return {

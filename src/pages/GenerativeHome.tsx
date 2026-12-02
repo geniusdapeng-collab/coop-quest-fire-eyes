@@ -7,7 +7,7 @@ import { intentFromText } from '@/generative/intent'
 import { cueForScene, visualForScene } from '@/generative/visuals'
 import type { FinalSummary, IntentType, InteractionChannel, RunState } from '@contracts/generative'
 import { trpc } from '@/providers/trpc'
-import { GenerativeFeedback, GenerativePause, GenerativeSettlement, GenerativeShop, GenerativeStart } from './GenerativeScreens'
+import { GenerativeFeedback, GenerativePause, GenerativeSettlement, GenerativeShop, GenerativeStart, RoleConversationModal } from './GenerativeScreens'
 
 declare global {
   interface Window {
@@ -38,6 +38,7 @@ export default function GenerativeHome() {
   const [sceneApi, setSceneApi] = useState<CoopScene | null>(null)
   const [sceneError, setSceneError] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [conversationOpen, setConversationOpen] = useState(false)
   const createRun = trpc.fireRun.create.useMutation()
   const act = trpc.fireRun.act.useMutation()
   const prefetch = trpc.fireRun.prefetch.useMutation()
@@ -112,6 +113,10 @@ export default function GenerativeHome() {
       if (showSplash && (event.code === 'Space' || event.key === 'Enter')) {
         event.preventDefault(); setShowSplash(false); audioRef.current?.startMusic(); return
       }
+      if (conversationOpen) {
+        if (event.key === 'Escape') { event.preventDefault(); setConversationOpen(false) }
+        return
+      }
       if (event.key === 'Escape') {
         if (screen === 'paused') setScreen('shop')
         else if (screen !== 'intro' && screen !== 'settlement') setScreen('paused')
@@ -119,7 +124,7 @@ export default function GenerativeHome() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [showSplash, screen])
+  }, [showSplash, screen, conversationOpen])
 
   async function prefetchRun(runId: string): Promise<void> {
     const version = versionRef.current
@@ -149,6 +154,7 @@ export default function GenerativeHome() {
     setBusy(true)
     versionRef.current += 1
     if (type === 'chat') {
+      setConversationOpen(true)
       const pendingId = `pending-${Date.now()}`
       setState({
         ...current,
@@ -162,6 +168,8 @@ export default function GenerativeHome() {
           suggestions: current.suggestions,
         }],
       })
+    } else {
+      setConversationOpen(false)
     }
     try {
       const response = await act.mutateAsync({ runId: current.id, type, channel, text, upsellIds: type === 'buy' ? selected : undefined })
@@ -174,6 +182,7 @@ export default function GenerativeHome() {
     } catch (error) {
       console.error('Run action failed', error)
       setNotice('这次连接没有成功，请再试一次；当前商品和订单仍然保留。')
+      setConversationOpen(false)
       setState((current) => current ? { ...current, conversation: current.conversation.filter((turn) => !turn.id.startsWith('pending-')) } : current)
     } finally { setBusy(false) }
   }
@@ -217,11 +226,12 @@ export default function GenerativeHome() {
       {visual && sceneApi && !sceneError && <GenerativeHeroHotspot scene={sceneApi} playSound={(id) => { audioRef.current?.startMusic(); audioRef.current?.sfx(id) }} />}
       <section className="control-pane">
         {!state && <GenerativeStart onStart={start} busy={busy || createRun.isPending} />}
-        {state && screen === 'shop' && <GenerativeShop scene={state.currentScene} selected={selected} onSelect={setSelected} onIntent={handleIntent} busy={busy} listening={listening} onVoice={handleVoice} generationMode={state.currentScene.generationMode} conversation={state.conversation} suggestions={state.suggestions} generation={state.generation} />}
+        {state && screen === 'shop' && <GenerativeShop scene={state.currentScene} selected={selected} onSelect={setSelected} onIntent={handleIntent} busy={busy} listening={listening} onVoice={handleVoice} onOpenConversation={() => setConversationOpen(true)} generationMode={state.currentScene.generationMode} conversation={state.conversation} suggestions={state.suggestions} generation={state.generation} />}
         {state && screen === 'feedback' && <GenerativeFeedback state={state} onContinue={() => setScreen('shop')} />}
         {state && summary && screen === 'settlement' && <GenerativeSettlement state={state} summary={summary} onResume={() => handleIntent('resume', 'click')} onRestart={() => { setState(null); setSummary(null); setScreen('intro') }} />}
       </section>
     </main>
+    {conversationOpen && state && <RoleConversationModal scene={state.currentScene} turn={state.conversation.at(-1)?.chapter === state.chapter ? state.conversation.at(-1) : undefined} suggestions={state.suggestions} busy={busy} onClose={() => setConversationOpen(false)} onIntent={handleIntent} />}
     {notice && <div className="toast" role="status"><span>{notice}</span><button aria-label="关闭提示" onClick={() => setNotice(null)}><X size={16} /></button></div>}
     {screen === 'paused' && <GenerativePause onResume={() => setScreen('shop')} onExit={() => { setState(null); setSummary(null); setScreen('intro') }} />}
     {showSplash && <section className="splash-screen fire-splash" aria-label="小鸡下蛋之火眼金睛，生成式商城开屏">
