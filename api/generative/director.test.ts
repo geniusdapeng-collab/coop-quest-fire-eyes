@@ -134,6 +134,47 @@ function modelReply(first: string, second?: string) {
 }
 
 describe('模型输出与本地角色接话', () => {
+  const checkoutScene = {
+    ...scene(), basePrice: 26, shipping: 0, discount: 3,
+    upsells: [{ id: 'oat', label: '换燕麦奶', price: 5, selectedByDefault: true }],
+    futureCharges: [{ id: 'later', label: '续费', kind: 'subscription' as const, dueChapter: 3, amount: 10 }],
+  }
+  const amountQuestion = '丈母娘和账单君，不选附加项现在要付多少钱，以后续费怎么算？'
+
+  it.each(['不加购应付 26 元', '不加购应付二十六块', '现在要付二十六', '这件包邮，都是免费的'])('金额问题由订单引擎报价，拦住角色的 %s', async (wrong) => {
+    modelReply(`我先把小票摊桌上：${wrong}，你可以先查条款再决定。`, '账单君提醒你看清下方试算，把本次付款与以后承诺分开核对。')
+    const result = await generateRoleReplies(checkoutScene, amountQuestion)
+    expect(result.checkoutQuote).toContain('不加购应付 23 元，按提问时勾选的加购，应付 28 元')
+    expect(result.checkoutQuote).toContain('续费 1 笔，共 10 元')
+    expect(result.replies[0].notice).toContain('订单引擎')
+    expect(result.replies[0].text).not.toContain(wrong)
+    expect(result.replies[1].notice).toBeUndefined()
+    const request = askModel.mock.calls[0][0]
+    const sent = JSON.parse(request.prompt)
+    expect(request.system).toContain('订单卡已列出试算和后续费用')
+    expect(sent.currentProduct).not.toHaveProperty('basePayable')
+    expect(sent.currentProduct).not.toHaveProperty('hasSelectedUpsells')
+  })
+
+  it('账单角色不读出数据字段', async () => {
+    modelReply('先把当前选中的搭配拆开看，别让购物车悄悄替你做主。', '本轮 hasSelectedUpsells 为 false，订单预览条件已生成。')
+    const result = await generateRoleReplies(checkoutScene, amountQuestion, [], false, [])
+    expect(result.replies[0].notice).toBeUndefined()
+    expect(result.replies[1].notice).toBeDefined()
+    expect(result.replies[1].text).not.toContain('hasSelectedUpsells')
+  })
+
+  it('空的加购选择不会自动套回默认项，商品规格仍允许 AI 引用数字', async () => {
+    const quote = await generateRoleReplies(checkoutScene, amountQuestion, [], true, [])
+    expect(quote.checkoutQuote).toContain('不加购应付 23 元，提问时未勾选加购')
+    expect(quote.checkoutQuote).not.toContain('28 元')
+    modelReply('这一款的容量是 360 毫升，你可以拿手边常用的杯子比一比。', second)
+    const detail = await generateRoleReplies(checkoutScene, '老丈人，这个杯子有多少毫升？')
+    expect(detail.checkoutQuote).toBeUndefined()
+    expect(detail.replies[0].notice).toBeUndefined()
+    expect(detail.replies[0].text).toContain('360 毫升')
+  })
+
   it('一次调用同时写两位角色，角色身份由服务端固定，档案中的模拟评价不作为事实输入', async () => {
     modelReply(first, second)
     const current = scene()

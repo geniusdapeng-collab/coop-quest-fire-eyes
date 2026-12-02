@@ -173,7 +173,7 @@ export default function GenerativeHome() {
       setConversationOpen(false)
     }
     try {
-      const response = await act.mutateAsync({ runId: current.id, type, channel, text, upsellIds: type === 'buy' ? selected : undefined })
+      const response = await act.mutateAsync({ runId: current.id, type, channel, text, upsellIds: type === 'buy' || type === 'chat' ? selected : undefined })
       setState(response.state)
       setSummary(response.summary)
       if (type === 'end') setScreen('settlement')
@@ -197,13 +197,13 @@ export default function GenerativeHome() {
       recognition.lang = 'zh-CN'
       recognition.interimResults = false
       recognition.continuous = false
-      recognition.onresult = (event) => {
-        const text = event.results[0][0].transcript
-        void handleIntent(intentFromText(text), 'voice', text)
-      }
       recognition.onerror = () => { setListening(false); setNotice('这次没有听清，可以再试一次，或者直接打字。') }
       recognition.onend = () => setListening(false)
       recognitionRef.current = recognition
+    }
+    recognitionRef.current.onresult = (event) => {
+      const text = event.results[0][0].transcript
+      void handleIntent(intentFromText(text), 'voice', text)
     }
     try { recognitionRef.current.start(); setListening(true) } catch { setNotice('麦克风暂时无法启动，请检查浏览器授权。') }
   }

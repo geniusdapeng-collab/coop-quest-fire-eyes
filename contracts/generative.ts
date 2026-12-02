@@ -42,6 +42,7 @@ export interface ConversationTurn {
   suggestions: string[]
   notice?: string
   replies?: RoleReply[]
+  checkoutQuote?: string
 }
 
 export interface ProductProfile {

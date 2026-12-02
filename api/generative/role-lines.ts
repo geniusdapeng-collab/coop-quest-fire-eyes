@@ -1,6 +1,7 @@
 import type { CastLine, RoleEmotion, SceneSpec } from '../../contracts/generative'
 import { PERSONA_MAP, type PersonaId } from '../../contracts/personas'
 import { productFactForQuestion } from '../../contracts/product-profile'
+import { quoteScene } from '../../contracts/pricing'
 
 type SceneDetails = Pick<SceneSpec, 'productName' | 'emotionalReward' | 'basePrice' | 'shipping' | 'discount' | 'upsells' | 'futureCharges'>
 type RoleContext = {
@@ -37,7 +38,7 @@ function roleContext(scene: SceneDetails, fact = '', revisiting = false, afterSa
   return {
     name: short(scene.productName, 40),
     reward: short(scene.emotionalReward, 55),
-    total: money(Math.max(0, scene.basePrice + scene.shipping - scene.discount)),
+    total: money(quoteScene(scene, []).basePayable),
     future: futureTotal > 0 ? `档案列出后续款合计 ${money(futureTotal)} 元` : '本章没有列出后续款',
     installment: installments.length
       ? `后续 ${installments.length} 笔共 ${sum(installments)} 元，第一笔在第 ${installments[0].dueChapter} 章`
@@ -254,7 +255,7 @@ export function normalizeCast(scene: SceneSpec): SceneSpec {
 }
 
 export function localRoleReply(scene: SceneSpec, question: string, roleId: PersonaId, revisiting = false): string {
-  const baseTotal = money(Math.max(0, scene.basePrice + scene.shipping - scene.discount))
+  const baseTotal = money(quoteScene(scene, []).basePayable)
   const shipping = scene.shipping ? `运费 ${money(scene.shipping)} 元` : '运费为零'
   const discount = scene.discount ? `展示优惠 ${money(scene.discount)} 元` : '未列额外优惠'
   const context = roleContext(scene)

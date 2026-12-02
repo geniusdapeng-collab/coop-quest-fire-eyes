@@ -127,6 +127,7 @@ export function RoleConversationModal({ scene, turn, suggestions, busy, onClose,
         <button ref={closeRef} className="icon-button" aria-label="关闭角色对话" onClick={onClose}><X size={19} /></button>
       </header>
       <div className="role-conversation-question" id="role-conversation-question"><span>你刚刚说</span><p>{turn?.question ?? '正在把你的问题带给角色…'}</p></div>
+      {turn?.checkoutQuote && <div className="generative-conversation-dock" role="status" aria-label="订单试算"><span>订单试算 · 模拟金额</span><p>{turn.checkoutQuote}</p></div>}
       <div className="role-conversation-replies" aria-live="polite">
         {pending ? <p className="role-reply-pending"><i className="role-thinking-dot" aria-hidden="true" />正在组织两位角色的回复…</p> : replies.map((reply) => <RoleReplyCard key={reply.roleId} reply={reply} />)}
       </div>
@@ -214,7 +215,7 @@ export function GenerativeShop({
     : latestForScene
       ? latestForScene.replies?.map((reply) => ({ roleId: reply.roleId, line: reply.text, emotion: reply.emotion })) ?? [{ roleId: latestForScene.roleId, line: latestForScene.answer }]
       : scene.cast
-  useSpeakLines(speechLines)
+  useSpeakLines(latestForScene?.checkoutQuote ? [{ roleId: 'bill', line: latestForScene.checkoutQuote }, ...speechLines] : speechLines)
   const submit = () => {
     const value = text.trim()
     if (!value || busy) return

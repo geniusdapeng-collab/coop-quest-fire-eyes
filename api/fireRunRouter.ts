@@ -61,11 +61,11 @@ export const fireRunRouter = createRouter({
     if (input.type === 'chat' && state.status === 'shopping') {
       const question = input.text?.trim() || '你为什么推荐这个？'
       const sceneId = state.currentScene.id
-      const { replies, suggestions } = await generateRoleReplies({ ...state.currentScene, chapter: state.chapter }, question, state.conversation, state.generation.preferred === 'offline')
+      const { replies, suggestions, checkoutQuote } = await generateRoleReplies({ ...state.currentScene, chapter: state.chapter }, question, state.conversation, state.generation.preferred === 'offline', input.upsellIds)
       const primary = replies[0]
       const degradedCount = replies.filter((reply) => reply.notice).length
       const notice = degradedCount === 0 ? undefined : degradedCount === replies.length ? replies[0].notice : '一位角色本次使用本地接话，可重试整组回复。'
-      const turn = { id: crypto.randomUUID(), chapter: state.chapter, question, answer: primary.text, roleId: primary.roleId, channel: input.channel, suggestions, notice, replies }
+      const turn = { id: crypto.randomUUID(), chapter: state.chapter, question, answer: primary.text, roleId: primary.roleId, channel: input.channel, suggestions, notice, replies, checkoutQuote }
       for (let attempt = 0; attempt < 4; attempt += 1) {
         const latest = await requireRun(input.runId)
         if (latest.status !== 'shopping' || latest.currentScene.id !== sceneId) return { state: latest, summary: null }

@@ -1,4 +1,5 @@
 import type { FinalSummary, RunIntent, RunState, SceneSpec } from '../../contracts/generative'
+import { quoteScene } from '../../contracts/pricing'
 import { makeOfflineScene } from './offline'
 import { suggestionsForScene } from './suggestions'
 
@@ -118,9 +119,7 @@ export function applyIntent(state: RunState, intent: RunIntent): RunState {
   }
 
   const scene = state.currentScene
-  const selectedUpsells = scene.upsells.filter((upsell) => intent.upsellIds?.includes(upsell.id) ?? upsell.selectedByDefault)
-  const upsellTotal = selectedUpsells.reduce((sum, upsell) => sum + upsell.price, 0)
-  const amount = Math.max(0, scene.basePrice + scene.shipping + upsellTotal - scene.discount)
+  const { selectedUpsells, payable: amount } = quoteScene(scene, intent.upsellIds)
   pay(state, amount)
   state.orders.push({ id: `${scene.id}-order-${state.orders.length + 1}`, sceneId: scene.id, chapter: scene.chapter, productName: scene.productName, amount, channel: intent.channel, upsellLabels: selectedUpsells.map((upsell) => upsell.label) })
   state.futureCharges.push(...scene.futureCharges)
@@ -141,6 +140,5 @@ export function applyIntent(state: RunState, intent: RunIntent): RunState {
 }
 
 export function sceneTotal(scene: SceneSpec, upsellIds?: string[]): number {
-  const extras = scene.upsells.filter((item) => upsellIds?.includes(item.id) ?? item.selectedByDefault).reduce((sum, item) => sum + item.price, 0)
-  return Math.max(0, scene.basePrice + scene.shipping + extras - scene.discount)
+  return quoteScene(scene, upsellIds).payable
 }
