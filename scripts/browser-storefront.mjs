@@ -62,6 +62,14 @@ async function takeShot(page, name) {
   if (shots) await page.screenshot({ path: join(shots, name) })
 }
 
+async function waitForReviewPage(page, last) {
+  await page.waitForFunction((lastPage) => {
+    const slider = document.querySelector('.product-reviews-slider')
+    const target = lastPage ? slider.scrollWidth - slider.clientWidth : 0
+    return Math.abs(slider.scrollLeft - target) <= 1
+  }, last)
+}
+
 try {
   const mobile = await visit({ width: 390, height: 844 }, { isMobile: true, hasTouch: true })
   await assertCheckoutDock(mobile.page)
@@ -79,9 +87,9 @@ try {
     await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - swipeBox.width * .66 * step / 12, y }] })
   }
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await mobile.page.waitForFunction(() => document.querySelector('.product-reviews-slider').scrollLeft > 100)
+  await waitForReviewPage(mobile.page, true)
   await mobileCloud.getByRole('button', { name: '上一组评价' }).click()
-  await mobile.page.waitForFunction(() => document.querySelector('.product-reviews-slider').scrollLeft === 0)
+  await waitForReviewPage(mobile.page, false)
   const mobileProfile = mobile.page.locator('.generative-product-profile')
   await mobileProfile.locator('summary').click()
   const info = await mobile.page.evaluate(() => window.__fireRunDebug().state.currentScene.productProfile)
@@ -96,6 +104,10 @@ try {
   assert.equal(chat.replies[0].roleId, 'father')
   assert.notEqual(chat.replies[0].roleId, chat.replies[1].roleId)
   assert.notEqual(chat.replies[0].text, chat.replies[1].text)
+  if (chat.replies.every((reply) => reply.notice)) {
+    assert.match(chat.replies[0].text, /先算最坏的一笔/)
+    assert.match(chat.replies[1].text, /带着订单信息联系模拟店铺/)
+  }
   if (shots) {
     await mobile.page.waitForFunction(() => {
       const bodies = [...document.querySelectorAll('.role-reply-content > p > span[aria-hidden="true"]')]
@@ -130,7 +142,7 @@ try {
   await takeShot(desktop.page, 'desktop-chick-and-cta.png')
   const desktopCloud = await checkReviewCloud(desktop.page)
   await desktopCloud.getByRole('button', { name: '下一组评价' }).click()
-  await desktop.page.waitForFunction(() => document.querySelector('.product-reviews-slider').scrollLeft > 100)
+  await waitForReviewPage(desktop.page, true)
   await takeShot(desktop.page, 'desktop-review-cloud.png')
   await desktop.page.emulateMedia({ reducedMotion: 'reduce' })
   assert.equal(await chick.locator('.chick-breath').evaluate((element) => getComputedStyle(element).animationName), 'none')
