@@ -118,7 +118,7 @@ const LEGACY_KEYS: ReadonlySet<IllustratedKey> = new Set([
 // These library entries depict a particular subtype. Generic labels such as “饮品” or “旅行”
 // alone do not justify showing a latte, a city walk, or a studio shot.
 const SPECIFIC_ONLY: ReadonlySet<IllustratedKey> = new Set([
-  'drink', 'travel', 'camping', 'bag', 'handcraft', 'digital-guide', 'gardening', 'cookware',
+  'drink', 'travel', 'camping', 'bag', 'handcraft', 'digital-guide', 'gardening', 'cookware', 'desk',
 ])
 
 function asset(key: IllustratedKey, [file, alt, cue]: Illustration): VisualAsset {

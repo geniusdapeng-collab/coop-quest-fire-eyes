@@ -113,6 +113,11 @@ describe('商品配图回归', () => {
     expect(visualForScene({ ...current, id: 'different-scene-id' })).toEqual(visualForScene(current))
   })
 
+  it('实体折叠边桌没有对应图片时，不套用桌垫和理线套装的配图', () => {
+    const current = scene('奶油白折叠边桌', 'live', 'desk', goods(['奶油白折叠边桌一张']))
+    expect(visualForScene(current)).toEqual(neutral)
+  })
+
   it.each([undefined, null, 'membership', 'unknown-old-key', 'https://example.com/image.webp', 'constructor'])(
     '旧存档 visualKey 为 %s 时使用中性展示，忽略赠品、推广和后续扣费',
     (visualKey) => {
