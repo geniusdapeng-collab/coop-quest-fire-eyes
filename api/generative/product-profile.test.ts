@@ -52,10 +52,10 @@ describe('商品与服务档案', () => {
   })
 
   it('追问版型、面料、售后与标价所含内容时读回当前商品事实', () => {
-    expect(productFactForQuestion(coat, '这件风衣版型怎样，面料是什么？')).toContain('直筒中长')
-    expect(productFactForQuestion(coat, '这件风衣防风保暖到底靠什么？')).toContain('防泼水尼龙')
-    expect(productFactForQuestion(coat, '穿过以后我还能退换吗？')).toContain('无穿着痕迹')
-    expect(productFactForQuestion(coat, '这个价格包含哪些东西？')).toContain('便携收纳袋')
+    expect(productFactForQuestion(coat, '这件风衣版型怎样，面料是什么？')?.text).toContain('直筒中长')
+    expect(productFactForQuestion(coat, '这件风衣防风保暖到底靠什么？')?.text).toContain('防泼水尼龙')
+    expect(productFactForQuestion(coat, '穿过以后我还能退换吗？')?.afterSales).toContain('无穿着痕迹')
+    expect(productFactForQuestion(coat, '这个价格包含哪些东西？')?.text).toContain('便携收纳袋')
     expect(productFactForQuestion(coat, '有保价吗？')).toBeUndefined()
     const questions = Array.from({ length: 8 }, (_, round) => suggestionsForScene(coat, round).slice(1, -2)).flat()
     expect(questions.every((question) => productFactForQuestion(coat, question))).toBe(true)

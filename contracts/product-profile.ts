@@ -34,21 +34,21 @@ const SPEC_TOPICS = [
   /怎么洗|清洗|维护|保养|怎么打理|洗护/,
 ]
 
-export function productFactForQuestion(scene: SceneSpec, question: string): string | undefined {
+export function productFactForQuestion(scene: SceneSpec, question: string): { text: string; afterSales?: string } | undefined {
   const profile = scene.productProfile
   if (!profile) return undefined
-  if (/退货|退费|退款|退换|改签|改期|取消|售后|换货/.test(question)) return `售后规则是${profile.afterSales}`
-  if (/有效期|不能做什么|限制|禁忌|不含|不包含|不包括|注意事项/.test(question)) return `使用限制是${profile.restrictions}`
-  if (/什么商家|哪家店|哪家商铺|店铺|卖家|谁卖|谁提供/.test(question)) return `提供方是${profile.seller}`
+  if (/退货|退费|退款|退换|改签|改期|取消|售后|换货/.test(question)) return { text: `售后规则是${profile.afterSales}`, afterSales: profile.afterSales }
+  if (/有效期|不能做什么|限制|禁忌|不含|不包含|不包括|注意事项/.test(question)) return { text: `使用限制是${profile.restrictions}` }
+  if (/什么商家|哪家店|哪家商铺|店铺|卖家|谁卖|谁提供/.test(question)) return { text: `提供方是${profile.seller}` }
 
   const matchingSpecifications = profile.specifications.filter(({ label }) => question.includes(label))
-  if (matchingSpecifications.length) return matchingSpecifications.map(({ label, value }) => `${label}为${value}`).join('。')
-  if (/取货|到店|自提|预约|发货|送到|配送|物流|怎么.?交付|怎么.?领取/.test(question)) return `交付方式是${profile.fulfillment}`
-  if (/包含|包括|带走什么|有哪些内容|有什么内容|有什么东西|内容清单|有哪几样/.test(question)) return `标价含${profile.included.join('、')}`
+  if (matchingSpecifications.length) return { text: matchingSpecifications.map(({ label, value }) => `${label}为${value}`).join('。') }
+  if (/取货|到店|自提|预约|发货|送到|配送|物流|怎么.?交付|怎么.?领取/.test(question)) return { text: `交付方式是${profile.fulfillment}` }
+  if (/包含|包括|带走什么|有哪些内容|有什么内容|有什么东西|内容清单|有哪几样/.test(question)) return { text: `标价含${profile.included.join('、')}` }
 
   const topic = SPEC_TOPICS.find((pattern) => pattern.test(question))
   const specification = profile.specifications.find(({ label }) => topic?.test(label))
-  if (specification) return `${specification.label}为${specification.value}`
-  if (/适合|新手|零基础|适用/.test(question)) return `它适合${profile.suitableFor}`
+  if (specification) return { text: `${specification.label}为${specification.value}` }
+  if (/适合|新手|零基础|适用/.test(question)) return { text: `它适合${profile.suitableFor}` }
   return undefined
 }

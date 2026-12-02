@@ -12,6 +12,7 @@ type RoleContext = {
   subscription: string
   option: string
   fact: string
+  afterSales: string
   revisiting: boolean
 }
 
@@ -26,7 +27,7 @@ interface RoleBehavior {
 const money = (amount: number) => amount.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
 const short = (value: string, length: number) => [...value.trim().replace(/[。！？；，、]+$/u, '')].slice(0, length).join('')
 
-function roleContext(scene: SceneDetails, fact = '', revisiting = false): RoleContext {
+function roleContext(scene: SceneDetails, fact = '', revisiting = false, afterSales = ''): RoleContext {
   const futureTotal = scene.futureCharges.reduce((total, charge) => total + charge.amount, 0)
   const charges = (kind: 'installment' | 'subscription') => scene.futureCharges.filter((charge) => charge.kind === kind).sort((a, b) => a.dueChapter - b.dueChapter)
   const installments = charges('installment')
@@ -48,6 +49,7 @@ function roleContext(scene: SceneDetails, fact = '', revisiting = false): RoleCo
       ? `「${short(firstOption.label, 28)}」是可选项`
       : '本章未列可选附加项',
     fact: fact.trim().replace(/[。！？；，、]+$/u, ''),
+    afterSales: afterSales.trim().replace(/[。！？；，、]+$/u, ''),
     revisiting,
   }
 }
@@ -73,25 +75,31 @@ export const ROLE_BEHAVIORS = {
     aliases: ['老丈人', '岳父', '数学老师'], emotion: 'stern',
     approach: '从毛估使用次数、单次成本、基本预算或可观察条件切入；给一个简单可执行的比较，承认常用时也可以值。别凭空假定玩家预算或唠叨训斥。',
     open: ({ name, total }) => `先算基础价。${name}不加购是 ${total} 元。再想一个月能用几回。`,
-    reply: ({ total, future, fact, revisiting }) => fact
-      ? `先记下这条：${fact}。拿它对照你每周会用几次，有一条够用就少比较一项。`
-      : revisiting ? `换个算法。不加购是 ${total} 元，你自己估一个使用次数，再除一下。次数暂时估不出，就先搁着。` : `两笔账分开。不加购现在是 ${total} 元，${future}。要是会常用，就按次数摊一遍。`,
+    reply: ({ total, future, fact, afterSales, revisiting }) => {
+      if (afterSales) return `先算最坏的一笔。万一临时用不上，你能接受按这条处理吗？店家的原话是「${afterSales}」。`
+      if (fact) return `先记下这条：${fact}。拿它对照你每周会用几次，有一条够用就少比较一项。`
+      return revisiting ? `换个算法。不加购是 ${total} 元，你自己估一个使用次数，再除一下。次数暂时估不出，就先搁着。` : `两笔账分开。不加购现在是 ${total} 元，${future}。要是会常用，就按次数摊一遍。`
+    },
   },
   mother: {
     aliases: ['丈母娘', '岳母', '记账员'], emotion: 'sharp',
     approach: '像在餐桌边把小票一条条记下来。拿玩家确实说过的话或商品实际条款提醒，用半句俏皮吐槽，不给玩家编过往或羞辱收入。',
     open: ({ name, option }) => `等等，我先给${name}写个小票。${option}，别手快算进必买里。`,
-    reply: ({ name, total, option, fact, revisiting }) => fact
-      ? `哎，${name}这行得圈上。\n${fact}。等真有订单了，再拿这行跟小票对一遍。`
-      : revisiting ? `账本还有一行空着。${option}，你要真用得上再打勾。` : `来，我先把名字写下来：${name}，不加购 ${total} 元。小票上的附加项可得单独给我看一眼。`,
+    reply: ({ name, total, option, fact, afterSales, revisiting }) => {
+      if (afterSales) return `哎，售后那页也要留一张。小票边上我抄这一句：${afterSales}。以后真要变动，就拿确认单回来对。`
+      if (fact) return `哎，${name}这行得圈上。\n${fact}。等真有订单了，再拿这行跟小票对一遍。`
+      return revisiting ? `账本还有一行空着。${option}，你要真用得上再打勾。` : `来，我先把名字写下来：${name}，不加购 ${total} 元。小票上的附加项可得单独给我看一眼。`
+    },
   },
   friend: {
     aliases: ['闺蜜', '好闺蜜'], emotion: 'soft',
     approach: '站在玩家的感受和日常场景一边。描绘一个生活片段或问一个轻松的小问题。给喜欢留空间，不替玩家宣布买定了、不捏造优惠。',
     open: ({ reward }) => `想到那个场景——${reward}——我懂你为什么愿意在这页多停一会儿。`,
-    reply: ({ name, reward, fact, revisiting }) => fact
-      ? `${fact}。要是这正好戳中你平时的麻烦，我懂你为什么会认真看${name}。`
-      : revisiting ? `要不先想想，你最想把${name}留给哪一个普通日子？自己说得出场景，我就明白你喜欢哪儿了。` : `我倒想陪你把那个画面想完：${reward}。要是换个普通工作日你还是盼着它，这份喜欢就挺具体的。`,
+    reply: ({ name, reward, fact, afterSales, revisiting }) => {
+      if (afterSales) return `怕临时变计划的话，咱可以先收藏，等心里踏实了再决定。店家这条我陪你读一遍：${afterSales}。`
+      if (fact) return `${fact}。要是这正好戳中你平时的麻烦，我懂你为什么会认真看${name}。`
+      return revisiting ? `要不先想想，你最想把${name}留给哪一个普通日子？自己说得出场景，我就明白你喜欢哪儿了。` : `我倒想陪你把那个画面想完：${reward}。要是换个普通工作日你还是盼着它，这份喜欢就挺具体的。`
+    },
   },
   merchant: {
     aliases: ['鸡贼商家', '商家', '商贩'], emotion: 'sly',
@@ -169,9 +177,11 @@ export const ROLE_BEHAVIORS = {
     aliases: ['售后客服', '客服'], emotion: 'soft',
     approach: '先确认玩家遇到的具体问题，按一、二步告诉他在哪里核对范围、时限和条件。没有明确的保障就不承诺退款或换货；不要转成销售。',
     open: ({ name }) => `您可以先看${name}的交付范围；如果担心不合适，再对照售后条件。`,
-    reply: ({ name, fact, revisiting }) => fact
-      ? `您可以先核对这条：${fact}。下一步再看它是否适用于您想买的那一项。`
-      : revisiting ? `可以分开查：先看能否变更，再看时限和条件。空白项请向模拟店铺核对。` : `我陪您走两步：先看${name}这单会交付什么，再查变更或售后条件。页面没有的承诺先留白。`,
+    reply: ({ name, fact, afterSales, revisiting }) => {
+      if (afterSales) return `您问的售后规则是：${afterSales}。如果已经下单，先核对现在是否满足条件，再带着订单信息联系模拟店铺。`
+      if (fact) return `您可以先核对这条：${fact}。下一步再看它是否适用于您想买的那一项。`
+      return revisiting ? `可以分开查：先看能否变更，再看时限和条件。空白项请向模拟店铺核对。` : `我陪您走两步：先看${name}这单会交付什么，再查变更或售后条件。页面没有的承诺先留白。`
+    },
   },
   honest: {
     aliases: ['透明商店老板', '透明老板', '诚实老板'], emotion: 'neutral',
@@ -249,6 +259,7 @@ export function localRoleReply(scene: SceneSpec, question: string, roleId: Perso
   const discount = scene.discount ? `展示优惠 ${money(scene.discount)} 元` : '未列额外优惠'
   const context = roleContext(scene)
   let fact: string | undefined
+  let afterSales: string | undefined
   if (/多少钱|多少元|运费|包邮|折扣|优惠|到手价|怎么收费/u.test(question)) {
     fact = `标价 ${money(scene.basePrice)} 元，${shipping}，${discount}，不加购应付 ${baseTotal} 元`
   } else if (/分期|月供/u.test(question)) {
@@ -264,14 +275,16 @@ export function localRoleReply(scene: SceneSpec, question: string, roleId: Perso
       )
       return isAddress ? '' : opening
     })
-    fact = productFactForQuestion(scene, topic)
+    const productFact = productFactForQuestion(scene, topic)
+    fact = productFact?.text
+    afterSales = productFact?.afterSales
     if (!fact && /参数|尺寸|尺码|规格|材料|材质|配料|过敏|质保|保修|售后|退货|退换|退款|改期|发货|配送|库存|名额|兼容|容量|多重|续航|保温|功率|多久|多长|多高|时长|频率|从哪|什么时候|能带几人/u.test(topic)) {
       fact = '档案未注明你问的这一项'
     }
   }
-  const details = roleContext(scene, fact, revisiting)
+  const details = roleContext(scene, fact, revisiting, afterSales)
   const local = ROLE_BEHAVIORS[roleId].reply
   return revisiting && details.fact
-    ? `${local({ ...details, fact: '' })} 这一项记录仍是：${details.fact}。`
+    ? `${local({ ...details, fact: '', afterSales: '' })} 这一项记录仍是：${details.fact}。`
     : local(details)
 }

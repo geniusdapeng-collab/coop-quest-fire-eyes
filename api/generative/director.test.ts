@@ -213,6 +213,18 @@ describe('模型输出与本地角色接话', () => {
     expect(replies.every((reply) => reply.text.includes('若商品已经核销，则无法取消。'))).toBe(true)
   })
 
+  it('同一项售后事实让老丈人评估风险，售后解释处理流程', async () => {
+    const current = scene()
+    const afterSales = current.productProfile!.afterSales.replace(/[。！？；，、]+$/u, '')
+    const { replies } = await generateRoleReplies(current, '老丈人和客服，如果临时用不上，售后怎么处理？', [], true)
+    expect(replies.map((reply) => reply.roleId)).toEqual(['father', 'service'])
+    expect(replies[0].text).toContain('先算最坏的一笔')
+    expect(replies[0].text).not.toContain('每周')
+    expect(replies[1].text).toContain('带着订单信息联系模拟店铺')
+    expect(replies.every((reply) => reply.text.includes(afterSales))).toBe(true)
+    expect(isDuplicateLine(replies[0].text, replies[1].text)).toBe(false)
+  })
+
   it('已有产品参数可回答，教学式角色与生活陪伴角色保留各自说法', async () => {
     const base = scene()
     const specification = base.productProfile!.specifications[0]
