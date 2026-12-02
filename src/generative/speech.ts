@@ -1,4 +1,5 @@
 import { getPersona } from '@contracts/personas'
+import type { RoleEmotion } from '@contracts/generative'
 
 declare global {
   interface Window {
@@ -15,10 +16,12 @@ if (typeof window !== 'undefined') {
   window.__fireOfflineVoiceState = () => ({ played: lastOfflineVoice !== '', src: lastOfflineVoice, error: lastOfflineVoiceError })
 }
 
+type SpeechLine = { roleId: string; line: string; emotion?: RoleEmotion }
+type SpeechAsset = { available: boolean; audioBase64: string | null; format?: 'wav' | 'mp3' }
+
 let muted = false
-let queue: { roleId: string; line: string }[] = []
-let speaking = false
-let currentAudio: HTMLAudioElement | null = null
+let playbackVersion = 0
+let cancelActive: (() => void) | undefined
 
 export function setGenerativeSpeechMuted(value: boolean): void {
   muted = value
@@ -26,38 +29,66 @@ export function setGenerativeSpeechMuted(value: boolean): void {
 }
 
 export function stopGenerativeSpeech(): void {
-  queue = []
-  speaking = false
-  currentAudio?.pause()
-  currentAudio = null
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+  playbackVersion += 1
+  cancelActive?.()
 }
 
-export function speakGenerativeLines(lines: { roleId: string; line: string }[]): void {
-  stopGenerativeSpeech()
-  if (muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return
-  queue = [...lines]
-  if (lines[0]) speechLifecycle = { mode: 'fallback', text: lines[0].line, error: '' }
-  speaking = true
-  speakNext()
-}
-
-function speakNext(): void {
-  const next = queue.shift()
-  if (!next) { speaking = false; return }
-  const persona = getPersona(next.roleId)
-  const utterance = new SpeechSynthesisUtterance(next.line)
+function speakInBrowser(line: SpeechLine): Promise<void> {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return Promise.resolve()
+  const synth = window.speechSynthesis
+  const persona = getPersona(line.roleId)
+  const utterance = new SpeechSynthesisUtterance(line.line)
   utterance.lang = 'zh-CN'
   utterance.pitch = persona.voice.pitch
   utterance.rate = persona.voice.rate
   utterance.volume = persona.voice.volume
-  utterance.onend = speakNext
-  utterance.onerror = speakNext
-  window.speechSynthesis.speak(utterance)
+  speechLifecycle = { mode: 'fallback', text: line.line, error: '' }
+  return new Promise((resolve) => {
+    function finish() {
+      if (cancelActive === cancel) cancelActive = undefined
+      utterance.onend = null
+      utterance.onerror = null
+      resolve()
+    }
+    function cancel() {
+      finish()
+      synth.cancel()
+    }
+    cancelActive = cancel
+    utterance.onend = finish
+    utterance.onerror = finish
+    try {
+      synth.speak(utterance)
+    } catch {
+      finish()
+    }
+  })
 }
 
-export function generativeSpeechState(): { speaking: boolean; queued: number } {
-  return { speaking, queued: queue.length }
+export async function playGenerativeResponses(lines: SpeechLine[], requestAudio: (line: SpeechLine) => Promise<SpeechAsset>): Promise<void> {
+  stopGenerativeSpeech()
+  const version = playbackVersion
+  const isCurrent = () => version === playbackVersion && !muted
+  for (const line of lines) {
+    if (!isCurrent()) return
+    if (line.line === '正在组织语言…') continue
+
+    let asset: SpeechAsset | undefined
+    if (line.line.length <= 240) {
+      try {
+        asset = await requestAudio(line)
+      } catch {
+        // A failed neural request still has a browser speech path.
+      }
+    }
+    if (!isCurrent()) return
+
+    if (asset?.available && asset.audioBase64) {
+      const played = await playAudio(asset.audioBase64, asset.format ?? 'wav', line.line)
+      if (played || !isCurrent()) continue
+    }
+    await speakInBrowser(line)
+  }
 }
 
 export interface SpeechRecognitionResultEventLike {
@@ -85,25 +116,46 @@ export function createSpeechRecognition(): SpeechRecognitionLike | null {
   return Constructor ? new Constructor() : null
 }
 
-export function playGenerativeWav(audioBase64: string, format: 'wav' | 'mp3' = 'wav', text = ''): Promise<boolean> {
-  stopGenerativeSpeech()
-  if (muted) return Promise.resolve(false)
+function playAudio(audioBase64: string, format: 'wav' | 'mp3', text: string): Promise<boolean> {
   const audio = new Audio(`data:audio/${format === 'mp3' ? 'mpeg' : 'wav'};base64,${audioBase64}`)
+  const engine = format === 'mp3' ? 'edge-tts-mp3' : 'sherpa-onnx-wav'
   lastOfflineVoiceError = ''
   speechLifecycle = { mode: 'loading', text, error: '' }
-  currentAudio = audio
   return new Promise((resolve) => {
     let settled = false
-    const finish = (played: boolean) => {
+    function finish(played: boolean) {
       if (settled) return
       settled = true
-      if (!played) currentAudio = null
-      lastOfflineVoice = played ? format === 'mp3' ? 'edge-tts-mp3' : 'sherpa-onnx-wav' : ''
+      if (cancelActive === cancel) cancelActive = undefined
+      audio.onplaying = null
+      audio.onended = null
+      audio.onerror = null
+      audio.onabort = null
       resolve(played)
     }
-    audio.onplaying = () => { lastOfflineVoice = format === 'mp3' ? 'edge-tts-mp3' : 'sherpa-onnx-wav'; speechLifecycle = { mode: 'neural', text, error: '' }; finish(true) }
-    audio.onended = () => { if (!settled) finish(false) }
-    audio.onerror = () => { lastOfflineVoice = ''; lastOfflineVoiceError = audio.error?.message ?? 'media error'; speechLifecycle = { mode: 'error', text, error: lastOfflineVoiceError }; finish(false) }
-    void audio.play().catch((reason: unknown) => { lastOfflineVoice = ''; lastOfflineVoiceError = String(reason); speechLifecycle = { mode: 'error', text, error: lastOfflineVoiceError }; finish(false) })
+    function cancel() {
+      finish(false)
+      audio.pause()
+    }
+    function fail(error: string) {
+      if (settled) return
+      lastOfflineVoice = ''
+      lastOfflineVoiceError = error
+      speechLifecycle = { mode: 'error', text, error }
+      finish(false)
+    }
+    cancelActive = cancel
+    audio.onplaying = () => {
+      lastOfflineVoice = engine
+      speechLifecycle = { mode: 'neural', text, error: '' }
+    }
+    audio.onended = () => finish(true)
+    audio.onerror = () => fail(audio.error?.message ?? 'media error')
+    audio.onabort = () => fail('media aborted')
+    try {
+      void audio.play().catch((error: unknown) => fail(String(error)))
+    } catch (error) {
+      fail(String(error))
+    }
   })
 }

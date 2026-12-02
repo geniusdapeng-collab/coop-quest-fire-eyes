@@ -4,7 +4,7 @@ function hashText(text: string): number {
   return [...text].reduce((sum, char) => ((sum * 31) + char.charCodeAt(0)) >>> 0, 7)
 }
 
-function concernsForScene(scene: SceneSpec): string[] {
+function legacyQuestions(scene: SceneSpec): string[] {
   const name = scene.productName.toLowerCase()
   const short = scene.productName.slice(0, 12)
   const questions: string[] = []
@@ -105,11 +105,6 @@ function concernsForScene(scene: SceneSpec): string[] {
     )
   }
 
-  if (scene.basePrice >= 500) add(`${scene.basePrice}元买${short}，最值得的是哪部分？`)
-  if (scene.shipping > 0) add(`买${short}时，运费和附加项怎么算？`)
-  if (scene.upsells[0]) add(`${short}的“${scene.upsells[0].label.slice(0, 14)}”适合我吗？`)
-  if (scene.futureCharges[0]) add(`${short}之后，${scene.futureCharges[0].label.slice(0, 16)}怎么算？`)
-
   add(
     `你最推荐${short}的哪个细节？`,
     `${short}适合什么样的日常场景？`,
@@ -119,11 +114,37 @@ function concernsForScene(scene: SceneSpec): string[] {
   return [...new Set(questions)]
 }
 
+function orderQuestions(scene: SceneSpec, product: string): string[] {
+  const questions = []
+  if (scene.basePrice >= 500) questions.push(`${scene.basePrice}元买${product}，最值得的是哪部分？`)
+  if (scene.shipping > 0) questions.push(`买${product}时，运费和附加项怎么算？`)
+  if (scene.upsells[0]) questions.push(`${product}的“${scene.upsells[0].label.slice(0, 14)}”适合我吗？`)
+  if (scene.futureCharges[0]) questions.push(`${product}之后，${scene.futureCharges[0].label.slice(0, 16)}怎么算？`)
+  return questions
+}
+
+function profileQuestions(scene: SceneSpec, product: string): string[] {
+  return [
+    ...(scene.productProfile?.specifications ?? []).map(({ label }) => `${product}的${label}具体是什么？`),
+    `${product}的标价包含哪些东西？`,
+    `${product}适合什么样的人？`,
+    `${product}怎么交付？`,
+    `${product}有哪些使用限制？`,
+    `${product}的售后规则是什么？`,
+  ]
+}
+
 export function suggestionsForScene(scene: SceneSpec, variant = 0, excluded: string[] = []): string[] {
   const short = scene.productName.slice(0, 12)
   const omitted = new Set(excluded)
-  const pool = concernsForScene(scene).filter((question) => !omitted.has(question))
-  const offset = pool.length ? (hashText(scene.id) + (Math.max(0, variant) * 2)) % pool.length : 0
-  const questions = Array.from({ length: Math.min(3, pool.length) }, (_, index) => pool[(offset + index) % pool.length])
+  const details = scene.productProfile ? profileQuestions(scene, short) : legacyQuestions(scene)
+  const order = orderQuestions(scene, short).filter((question) => !omitted.has(question))
+  const pool = (scene.productProfile ? details : [...details, ...order]).filter((question) => !omitted.has(question))
+  const index = hashText(scene.id) + Math.max(0, variant)
+  const offset = pool.length ? (index + Math.max(0, variant)) % pool.length : 0
+  const orderQuestion = scene.productProfile && order.length ? order[index % order.length] : undefined
+  const detailCount = orderQuestion ? 2 : 3
+  const questions = Array.from({ length: Math.min(detailCount, pool.length) }, (_, index) => pool[(offset + index) % pool.length])
+  if (orderQuestion) questions.push(orderQuestion)
   return [`就买${short}`, ...questions, '今天先逛到这里']
 }

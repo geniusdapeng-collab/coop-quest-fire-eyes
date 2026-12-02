@@ -9,8 +9,8 @@ export interface PersonaCard {
   allowedActions: string[]
 }
 
-const card = (
-  id: string,
+const card = <Id extends string>(
+  id: Id,
   name: string,
   archetype: string,
   traits: PersonaCard['traits'],
@@ -18,9 +18,9 @@ const card = (
   speakingStyle: string,
   voice: PersonaCard['voice'],
   allowedActions: string[],
-): PersonaCard => ({ id, name, archetype, traits, desire, speakingStyle, voice, allowedActions })
+): PersonaCard & { id: Id } => ({ id, name, archetype, traits, desire, speakingStyle, voice, allowedActions })
 
-export const PERSONAS: PersonaCard[] = [
+export const PERSONAS = [
   card('chicken', '聪明勇敢的小鸡', '快乐放大器', { openness: 0.92, conscientiousness: 0.68, extraversion: 0.91, agreeableness: 0.88, neuroticism: 0.22 }, '让每个真实喜欢都有即时回报', '短句、活泼、具体，不替玩家判断', { pitch: 1.35, rate: 1.12, volume: 0.82 }, ['celebrate', 'visualize', 'encourage']),
   card('dragon', '消费恶龙', '欲望与账单化身', { openness: 0.77, conscientiousness: 0.36, extraversion: 0.91, agreeableness: 0.18, neuroticism: 0.72 }, '先让欲望满足，再让账单出现', '夸张、戏剧化，结尾只报可核对数字', { pitch: 0.56, rate: 0.86, volume: 0.96 }, ['tempt', 'reveal', 'roar']),
   card('father', '节俭老丈人', '克制的数学老师', { openness: 0.38, conscientiousness: 0.96, extraversion: 0.34, agreeableness: 0.48, neuroticism: 0.54 }, '保护必要生活，也承认合理热爱', '事前简洁，错了会认输，不每关阻拦', { pitch: 0.62, rate: 0.86, volume: 0.94 }, ['question', 'concede', 'review']),
@@ -41,8 +41,11 @@ export const PERSONAS: PersonaCard[] = [
   card('journalist', '复盘记者', '路线记录者', { openness: 0.89, conscientiousness: 0.83, extraversion: 0.72, agreeableness: 0.61, neuroticism: 0.29 }, '把每次选择变成能回看的故事', '好奇、具象、只引用真实订单', { pitch: 1.02, rate: 1.02, volume: 0.8 }, ['replay', 'compare', 'summarize']),
 ]
 
-export const PERSONA_MAP = new Map(PERSONAS.map((persona) => [persona.id, persona]))
+export type Persona = (typeof PERSONAS)[number]
+export type PersonaId = Persona['id']
 
-export function getPersona(id: string): PersonaCard {
+export const PERSONA_MAP = new Map<string, Persona>(PERSONAS.map((persona) => [persona.id, persona]))
+
+export function getPersona(id: string): Persona {
   return PERSONA_MAP.get(id) ?? PERSONA_MAP.get('merchant')!
 }

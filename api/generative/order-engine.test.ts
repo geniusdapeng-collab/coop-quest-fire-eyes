@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyIntent, createInitialRun, getFinalSummary, sceneTotal, suggestionsForScene } from './order-engine'
 import { makeOfflineScene } from './offline'
+import { OFFLINE_PRODUCT_PROFILES } from './offline-products'
 import { AiSceneBatchSchema, toSceneSpec, validateBusinessRules } from './schema'
 
 describe('无限生成订单引擎', () => {
@@ -45,12 +46,14 @@ describe('无限生成订单引擎', () => {
     const state = createInitialRun('run', 'charges', 6000)
     state.currentScene = makeOfflineScene('charges', 3)
     state.chapter = 3
+    const installmentScene = makeOfflineScene('charges', 4)
+    state.queue = [installmentScene, makeOfflineScene('charges', 5)]
     const upcoming = state.currentScene.futureCharges.length
     expect(upcoming).toBeGreaterThan(0)
     applyIntent(state, { runId: state.id, type: 'buy', channel: 'click' })
     const beforeDue = state.futureCharges.length
     applyIntent(state, { runId: state.id, type: 'buy', channel: 'click' })
-    expect(state.futureCharges.length).toBe(beforeDue - 1)
+    expect(state.futureCharges.length).toBe(beforeDue + installmentScene.futureCharges.length - 1)
     expect(state.history.some((item) => item.action === '订阅续费' || item.action === '分期扣款')).toBe(true)
     const summary = getFinalSummary(state)
     expect(summary.totalCommitment).toBeCloseTo(summary.paid + summary.outstanding)
@@ -67,6 +70,19 @@ describe('无限生成订单引擎', () => {
     expect(summary.grossYears).toBe(1.5)
     expect(summary.disposableYears).toBeCloseTo(108000 / (6000 * 0.35 * 12))
     expect(state.status).toBe('settled')
+  })
+
+  it('读到旧队列里的重复章节时继续下一章，不让相同商品档案和角色重播', () => {
+    const state = createInitialRun('run-stale-queue', 'stale-queue', 6000)
+    const [second, third] = state.queue
+    state.queue = [state.currentScene, second, second, third]
+    applyIntent(state, { runId: state.id, type: 'skip', channel: 'click' })
+    expect(state.currentScene.id).toBe(second.id)
+    expect(state.currentScene.chapter).toBe(2)
+    expect(state.queue.map((scene) => scene.id)).toEqual([third.id])
+    applyIntent(state, { runId: state.id, type: 'skip', channel: 'click' })
+    expect(state.currentScene.id).toBe(third.id)
+    expect(state.currentScene.chapter).toBe(3)
   })
 
   it('连续 100 章仍能生成、下单并保持金额一致', () => {
@@ -92,6 +108,7 @@ describe('AI 场景业务校验', () => {
     const parsed = AiSceneBatchSchema.parse({ scenes: [{
       title: '温暖保温杯', salesPitch: '冬天刚刚好', productName: '森林绿保温杯', category: 'live',
       visualKey: 'cup', basePrice: 29, shipping: 6, discount: 0, upsells: [], futureCharges: [],
+      productProfile: OFFLINE_PRODUCT_PROFILES.居家咖啡角,
       cast: [{ roleId: 'father', line: '先想清楚再买', emotion: 'stern' }, { roleId: 'friend', line: '喜欢也别忘了照顾自己', emotion: 'soft' }],
       emotionalReward: '随时有口热水', ctaLabel: '就它了',
     }] })
@@ -103,6 +120,7 @@ describe('AI 场景业务校验', () => {
     const valid = {
       title: '温暖保温杯', salesPitch: '冬天刚刚好', productName: '森林绿保温杯', category: 'live' as const,
       visualKey: 'cup' as const, basePrice: 29, shipping: 6, discount: 0, upsells: [],
+      productProfile: OFFLINE_PRODUCT_PROFILES.居家咖啡角,
       futureCharges: [{ id: 'club', label: '会员费', amount: 18, dueChapter: 3, kind: 'subscription' as const }],
       cast: [{ roleId: 'merchant', line: '喜欢可以看看' }], emotionalReward: '随时有口热水', ctaLabel: '就它了',
     }
