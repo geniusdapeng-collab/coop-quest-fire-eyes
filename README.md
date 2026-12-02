@@ -2,7 +2,7 @@
 
 **Coop Quest: Fire Eyes** 是《小鸡下蛋》的独立平行副本：把流行消费陷阱做成可以亲手操作的模拟商城，让玩家先在无真实成本的世界里踩坑、反转、复盘，再带回一点消费免疫力。
 
-当前版本：**v0.1.0，fire-eyes 分支**。
+当前版本：**v0.1.0，独立开源仓库**。项目由 `fire-eyes` 平行分支发展为独立项目，不再依赖“省钱篇”仓库运行。
 
 > **坑先踩一遍，现实少交学费。** 这里会发生模拟扣款，但不会发生真实购买；没有真实账户、服务端、支付、广告跳转或投资推荐。
 
@@ -10,10 +10,10 @@
 
 ## 与“省钱篇”的关系
 
-| 版本 | 核心问题 | 主要玩法 | 分支 |
+| 版本 | 核心问题 | 主要玩法 | 独立仓库与版本 |
 | --- | --- | --- | --- |
-| **小鸡下蛋之十恶大败痛改前非** | 同一个发薪月，怎样在消费、心愿和必要支出之间取舍？ | 31 天发薪月、购买 Battle、现金断崖、分支比较 | `main`，V14.1 |
-| **小鸡下蛋之火眼金睛** | 营销页面是怎样一步步让人多付钱、同意续费或误判价值的？ | 模拟商城操作、延迟后果、陷阱复盘、免疫图鉴 | `fire-eyes`，v0.1.0 |
+| **小鸡下蛋之十恶大败痛改前非** | 同一个发薪月，怎样在消费、心愿和必要支出之间取舍？ | 31 天发薪月、购买 Battle、现金断崖、分支比较 | [coop-quest-save-money](https://github.com/geniusdapeng-collab/coop-quest-save-money)，V14.1 |
+| **小鸡下蛋之火眼金睛** | 营销页面是怎样一步步让人多付钱、同意续费或误判价值的？ | 模拟商城操作、延迟后果、陷阱复盘、免疫图鉴 | [coop-quest-fire-eyes](https://github.com/geniusdapeng-collab/coop-quest-fire-eyes)，v0.1.0 |
 
 两个版本拥有独立标题、页面、规则、结算和 localStorage 存档键，互不影响。原“省钱篇”不会被这个副本覆盖。
 
@@ -99,6 +99,8 @@ scripts/
 ## 本地运行
 
 ```bash
+git clone https://github.com/geniusdapeng-collab/coop-quest-fire-eyes.git
+cd coop-quest-fire-eyes
 npm ci
 npm run dev
 ```
