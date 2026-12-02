@@ -59,7 +59,7 @@ export const fireRunRouter = createRouter({
     if (input.type === 'chat' && state.status === 'shopping') {
       const reply = await generateRoleReply(state.currentScene, input.text?.trim() || '你为什么推荐这个？', state.conversation.slice(-3))
       state.feedback = { kind: 'chat', title: '角色来接住这句话', body: reply.text, roleId: reply.roleId }
-      state.conversation.push({ id: crypto.randomUUID(), chapter: state.chapter, question: input.text?.trim() || '你为什么推荐这个？', answer: reply.text, roleId: reply.roleId, channel: input.channel, suggestions: reply.suggestions })
+      state.conversation.push({ id: crypto.randomUUID(), chapter: state.chapter, question: input.text?.trim() || '你为什么推荐这个？', answer: reply.text, roleId: reply.roleId, channel: input.channel, suggestions: reply.suggestions, notice: reply.notice ?? undefined })
       state.conversation = state.conversation.slice(-10)
       state.suggestions = reply.suggestions
       state.generation.notice = reply.notice

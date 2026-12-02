@@ -6,6 +6,7 @@ import { makeOfflineScene } from './offline'
 import { listModels, classifyAiError, AiUnavailable, AiMisconfigured, ContentRejected } from '../ai/ai-client'
 import { customModelId, kimiGw } from '../ai/provider'
 import { PERSONA_MAP } from '../../contracts/personas'
+import { log } from '../lib/logger'
 
 const AI_SCENE_TIMEOUT_MS = 45_000
 const AI_REPLY_TIMEOUT_MS = 30_000
@@ -31,6 +32,14 @@ function degradationMessage(error: unknown): string {
   if (classified instanceof AiMisconfigured) return 'AI 尚未完成部署配置，当前先使用本地无限生成。'
   if (classified instanceof ContentRejected) return '这次生成未通过内容校验，已换用本地场景。'
   return 'AI 暂时有点忙，先不让你等待，已切换本地场景。'
+}
+
+function replyDegradationMessage(error: unknown): string {
+  const classified = classifyAiError(error)
+  if (classified instanceof AiUnavailable) return 'AI 额度暂不可用，这次由本地角色接话。'
+  if (classified instanceof AiMisconfigured) return 'AI 尚未完成部署配置，这次由本地角色接话。'
+  if (classified instanceof ContentRejected) return '这句话暂未通过内容校验，请换个说法再试。'
+  return 'AI 暂时有点忙，这次由本地角色接话；可点“重试 AI 回复”。'
 }
 
 export function createDirector() {
@@ -207,11 +216,13 @@ ORCA BigFive 人格：${JSON.stringify(speaker.traits)}。
     if (!text) throw new Error('Empty role reply')
     return { text, roleId: speaker.id, suggestions: followUps, notice: null }
   } catch (error) {
+    const classified = classifyAiError(error)
+    log.warn('AI role reply degraded', { errorType: classified.name, reason: classified.message, roleId: speaker.id, sceneId: scene.id })
     return {
       text: `你问“${question}”。${scene.emotionalReward}，这才是这件商品最打动人的地方。喜欢可以进一步了解，不必为了被推荐而勉强自己。`,
       roleId: speaker.id,
       suggestions: followUps,
-      notice: degradationMessage(error),
+      notice: replyDegradationMessage(error),
     }
   }
 }

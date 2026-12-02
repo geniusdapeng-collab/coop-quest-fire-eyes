@@ -3,7 +3,7 @@ import { ArrowLeft, BadgeCheck, ChevronRight, Eye, History, Mic, Pause, Play, Ro
 import type { ConversationTurn, FinalSummary, GenerationMode, IntentType, InteractionChannel, RunState, SceneSpec, UpsellSpec } from '@contracts/generative'
 import { getPersona } from '@contracts/personas'
 import { useSpeakLines } from '@/generative/use-offline-speech'
-import { intentFromText } from '@/generative/intent'
+import { intentForQuickReply, intentFromText } from '@/generative/intent'
 
 export function money(value: number): string {
   return value.toLocaleString('zh-CN', { minimumFractionDigits: value % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })
@@ -31,15 +31,8 @@ function TypewriterText({ text }: { text: string }) {
   return <><span className="sr-only">{text}</span><span aria-hidden="true">{text.slice(0, count)}{count < text.length && <i className="type-cursor" />}</span></>
 }
 
-function intentForReply(text: string): IntentType {
-  if (/结束|不逛|结账/.test(text)) return 'end'
-  if (/换一批|换一个|别的|下一个|先不|不买|不要|算了|不订|不去/.test(text)) return 'skip'
-  if (/为什么|怎么|如何|吗$|？|\?/.test(text)) return 'chat'
-  return 'buy'
-}
-
 function QuickReplies({ suggestions, onIntent, busy }: { suggestions: string[]; onIntent: (type: IntentType, channel: InteractionChannel, text?: string) => void; busy: boolean }) {
-  return <div className="generative-quick-replies"><span>AI 快捷回复</span><div>{suggestions.map((suggestion) => <button key={suggestion} disabled={busy} onClick={() => onIntent(intentForReply(suggestion), 'text', suggestion)}>{suggestion}</button>)}</div></div>
+  return <div className="generative-quick-replies"><span>AI 快捷回复</span><div>{suggestions.map((suggestion) => <button key={suggestion} disabled={busy} onClick={() => onIntent(intentForQuickReply(suggestion), 'text', suggestion)}>{suggestion}</button>)}</div></div>
 }
 
 function RoleDirectorPanel({ scene, latest, generation }: { scene: SceneSpec; latest?: ConversationTurn; generation: RunState['generation'] }) {
@@ -104,7 +97,11 @@ export function GenerativeShop({
   const [text, setText] = useState('')
   const latest = conversation.at(-1)
   const latestForScene = latest?.chapter === scene.chapter ? latest : undefined
-  useSpeakLines([...scene.cast, ...(latestForScene ? [{ roleId: latestForScene.roleId, line: latestForScene.answer }] : [])])
+  const replyPending = latestForScene?.answer === '正在组织语言…'
+  const speechLines = latestForScene && !replyPending
+    ? [{ roleId: latestForScene.roleId, line: latestForScene.answer }]
+    : scene.cast
+  useSpeakLines(speechLines)
   const submit = () => {
     const value = text.trim()
     if (!value) return
@@ -122,7 +119,7 @@ export function GenerativeShop({
     </div>
     <div className="generative-upsells">{scene.upsells.map((item) => <UpsellChip key={item.id} item={item} checked={selected.includes(item.id)} onChange={(checked) => onSelect(checked ? [...selected, item.id] : selected.filter((id) => id !== item.id))} />)}</div>
     <div className="generative-cast-list">{scene.cast.map((line, index) => <CastBubble key={`${line.roleId}-${index}`} roleId={line.roleId} line={line} />)}</div>
-    {latestForScene && <div className="generative-conversation-dock"><span>刚刚回复 · {getPersona(latestForScene.roleId).name}</span><p><TypewriterText text={latestForScene.answer} /></p></div>}
+    {latestForScene && <div className="generative-conversation-dock" aria-live="polite"><span>{replyPending ? '正在组织语言' : latestForScene.notice ? '降级回复' : 'AI 实时回复'} · {getPersona(latestForScene.roleId).name}</span><p><TypewriterText text={latestForScene.answer} /></p>{latestForScene.notice && !replyPending && <button className="button ghost generative-retry-button" disabled={busy} onClick={() => onIntent('chat', 'text', latestForScene.question)}>重试 AI 回复</button>}</div>}
     <QuickReplies suggestions={suggestions} onIntent={onIntent} busy={busy} />
     <RoleDirectorPanel scene={scene} latest={latestForScene} generation={generation} />
     <div className="generative-buy-zone">

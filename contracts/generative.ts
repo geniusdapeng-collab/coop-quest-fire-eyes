@@ -33,6 +33,7 @@ export interface ConversationTurn {
   roleId: string
   channel: InteractionChannel
   suggestions: string[]
+  notice?: string
 }
 
 export interface SceneSpec {

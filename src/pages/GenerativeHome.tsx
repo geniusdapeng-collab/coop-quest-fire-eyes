@@ -2,11 +2,10 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ChevronRight, Eye, Pause, Volume2, VolumeX, X } from 'lucide-react'
 import { createCoopScene, type CoopScene, type SceneStats } from '@/game/scene'
 import { AudioSystem, type SfxId } from '@/game/audio'
-import { EVENTS, FOOD_VARIANTS } from '@/game/content'
-import { HIGH_TIER_LIBRARY, MICRO_LIBRARY } from '@/game/product-library'
 import { createSpeechRecognition, setGenerativeSpeechMuted, stopGenerativeSpeech, type SpeechRecognitionLike } from '@/generative/speech'
 import { intentFromText } from '@/generative/intent'
-import type { FinalSummary, IntentType, InteractionChannel, RunState, SceneSpec } from '@contracts/generative'
+import { cueForScene, visualForScene } from '@/generative/visuals'
+import type { FinalSummary, IntentType, InteractionChannel, RunState } from '@contracts/generative'
 import { trpc } from '@/providers/trpc'
 import { GenerativeFeedback, GenerativePause, GenerativeSettlement, GenerativeShop, GenerativeStart } from './GenerativeScreens'
 
@@ -17,67 +16,6 @@ declare global {
     __fireAudioState?: () => ReturnType<AudioSystem['getMusicState']>
     __fireCuePlayback?: () => ReturnType<AudioSystem['getCueState']>
   }
-}
-
-const VISUAL_VARIANTS: Record<SceneSpec['visualKey'], { image: string; cue: string; alt: string }[]> = {
-  membership: [
-    { image: '/products/fire-membership.webp', cue: 'products/scene-concert', alt: '手机视频与会员试用场景' },
-    { image: '/products/fire-membership-v2.webp', cue: 'products/scene-concert', alt: '沙发电影与会员权益场景' },
-    { image: '/products/fire-membership-v3.webp', cue: 'products/scene-concert', alt: '平板电影与温暖夜晚场景' },
-  ],
-  coffee: [
-    { image: '/products/fire-coffee.webp', cue: 'products/library-micro-25', alt: '居家咖啡与生活方式场景' },
-    { image: '/products/fire-coffee-v2.webp', cue: 'products/library-micro-25', alt: '咖啡机与分期计算器场景' },
-    { image: '/products/fire-coffee-v3.webp', cue: 'products/library-micro-25', alt: '卧室影院与爆米花场景' },
-  ],
-  course: [
-    { image: '/products/fire-course.webp', cue: 'products/library-high-05', alt: '课程与创作场景' },
-    { image: '/products/fire-course-v2.webp', cue: 'products/library-high-05', alt: '陶艺轮与手作体验场景' },
-    { image: '/products/fire-course-v3.webp', cue: 'products/library-high-05', alt: '摄影工作坊与相机场景' },
-  ],
-  quiz: [
-    { image: '/products/fire-quiz.webp', cue: 'products/library-micro-22', alt: '个性测评与生活方式场景' },
-    { image: '/products/fire-quiz-v2.webp', cue: 'products/library-micro-22', alt: '手机测评与礼盒场景' },
-    { image: '/products/fire-quiz-v3.webp', cue: 'products/library-micro-22', alt: '香水与个性推荐场景' },
-  ],
-  cup: [
-    { image: '/products/cup.webp', cue: 'products/scene-cup', alt: '温暖生活用品场景' },
-    { image: '/products/fire-cup-v2.webp', cue: 'products/scene-cup', alt: '雪天窗边热茶场景' },
-    { image: '/products/fire-cup-v3.webp', cue: 'products/scene-cup', alt: '城市出行与保温杯场景' },
-  ],
-  coat: [
-    { image: '/products/coat.webp', cue: 'products/scene-coat', alt: '冬季服饰场景' },
-    { image: '/products/fire-coat-v2.webp', cue: 'products/scene-coat', alt: '精品店羊毛外套场景' },
-    { image: '/products/fire-coat-v3.webp', cue: 'products/scene-coat', alt: '雪屋与冬季夹克场景' },
-  ],
-  storage: [
-    { image: '/products/storage.webp', cue: 'products/scene-storage', alt: '清爽居家场景' },
-    { image: '/products/fire-storage-v2.webp', cue: 'products/scene-storage', alt: '极简卧室与透明收纳场景' },
-    { image: '/products/fire-storage-v3.webp', cue: 'products/scene-storage', alt: '木质层架与组合收纳场景' },
-  ],
-  concert: [
-    { image: '/products/concert.webp', cue: 'products/scene-concert', alt: '现场演出与旅行场景' },
-    { image: '/products/fire-concert-v2.webp', cue: 'products/scene-concert', alt: '金色现场与好友演出场景' },
-    { image: '/products/fire-concert-v3.webp', cue: 'products/scene-concert', alt: '海岛日落与朋友旅行场景' },
-  ],
-}
-
-function visualForScene(scene: SceneSpec) {
-  const variants = VISUAL_VARIANTS[scene.visualKey]
-  const hash = [...scene.id].reduce((sum, char) => sum + char.charCodeAt(0), 0)
-  return variants[hash % variants.length]
-}
-
-const CUE_POOL = Array.from(new Set([
-  ...FOOD_VARIANTS,
-  ...EVENTS.filter((event) => event.food).map((event) => event.food!),
-  ...MICRO_LIBRARY,
-  ...HIGH_TIER_LIBRARY,
-].map((item) => item.sound).filter((sound): sound is string => Boolean(sound))))
-
-function cueForScene(scene: SceneSpec): string {
-  const hash = [...scene.id].reduce((sum, char) => sum + char.charCodeAt(0) * (scene.chapter + 3), 0)
-  return CUE_POOL[hash % CUE_POOL.length]
 }
 
 type LocalScreen = 'intro' | 'shop' | 'feedback' | 'settlement' | 'paused'
@@ -210,6 +148,21 @@ export default function GenerativeHome() {
     if (!current || busy) return
     setBusy(true)
     versionRef.current += 1
+    if (type === 'chat') {
+      const pendingId = `pending-${Date.now()}`
+      setState({
+        ...current,
+        conversation: [...current.conversation, {
+          id: pendingId,
+          chapter: current.chapter,
+          question: text?.trim() || '你为什么推荐这个？',
+          answer: '正在组织语言…',
+          roleId: current.currentScene.cast[0]?.roleId ?? 'merchant',
+          channel,
+          suggestions: current.suggestions,
+        }],
+      })
+    }
     try {
       const response = await act.mutateAsync({ runId: current.id, type, channel, text, upsellIds: type === 'buy' ? selected : undefined })
       setState(response.state)
@@ -218,6 +171,10 @@ export default function GenerativeHome() {
       else if (type === 'resume' || type === 'chat') setScreen('shop')
       else setScreen('feedback')
       if (type !== 'end') void prefetchRun(current.id)
+    } catch (error) {
+      console.error('Run action failed', error)
+      setNotice('这次连接没有成功，请再试一次；当前商品和订单仍然保留。')
+      setState((current) => current ? { ...current, conversation: current.conversation.filter((turn) => !turn.id.startsWith('pending-')) } : current)
     } finally { setBusy(false) }
   }
 
