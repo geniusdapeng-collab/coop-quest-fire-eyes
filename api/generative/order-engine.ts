@@ -19,6 +19,8 @@ export function createInitialRun(id: string, seed: string, salary = 6000): RunSt
     orders: [],
     futureCharges: [],
     history: [{ chapter: 0, title: '开局模拟资金', action: '到账', amount: salary }],
+    conversation: [],
+    suggestions: ['就买这个', '为什么推荐这个？', '还有别的吗？', '我想听点夸夸', '今天先逛到这里'],
     feedback: null,
     generation: { preferred: 'ai', active: 'offline', notice: '先用本地场景开局，AI 在后台预热。', generatedCount: 0 },
   }

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowLeft, BadgeCheck, ChevronRight, Eye, History, Mic, Pause, Play, RotateCcw, Send, ShieldCheck, ShoppingBag, Sparkles, Square, X } from 'lucide-react'
-import type { FinalSummary, GenerationMode, IntentType, InteractionChannel, RunState, SceneSpec, UpsellSpec } from '@contracts/generative'
+import type { ConversationTurn, FinalSummary, GenerationMode, IntentType, InteractionChannel, RunState, SceneSpec, UpsellSpec } from '@contracts/generative'
 import { getPersona } from '@contracts/personas'
 import { useSpeakLines } from '@/generative/use-offline-speech'
 
@@ -13,6 +13,43 @@ export function yearsText(value: number): string {
   const months = Math.round((value - years) * 12)
   if (years <= 0) return `${Math.max(1, months)} 个月`
   return months ? `${years} 年 ${months} 个月` : `${years} 年`
+}
+
+function TypewriterText({ text }: { text: string }) {
+  const [count, setCount] = useState(0)
+  useEffect(() => {
+    setCount(0)
+    let current = 0
+    const timer = window.setInterval(() => {
+      current += 1
+      setCount(current)
+      if (current >= text.length) window.clearInterval(timer)
+    }, 32)
+    return () => window.clearInterval(timer)
+  }, [text])
+  return <><span className="sr-only">{text}</span><span aria-hidden="true">{text.slice(0, count)}{count < text.length && <i className="type-cursor" />}</span></>
+}
+
+function intentForReply(text: string): IntentType {
+  if (/结束|不逛|结账/.test(text)) return 'end'
+  if (/换一批|换一个|别的|下一个/.test(text)) return 'skip'
+  if (/为什么|怎么|推荐|条款|人格|谁|夸/.test(text)) return 'chat'
+  return 'buy'
+}
+
+function QuickReplies({ suggestions, onIntent, busy }: { suggestions: string[]; onIntent: (type: IntentType, channel: InteractionChannel, text?: string) => void; busy: boolean }) {
+  return <div className="generative-quick-replies"><span>AI 快捷回复</span><div>{suggestions.map((suggestion) => <button key={suggestion} disabled={busy} onClick={() => onIntent(intentForReply(suggestion), 'text', suggestion)}>{suggestion}</button>)}</div></div>
+}
+
+function RoleDirectorPanel({ scene, latest }: { scene: SceneSpec; latest?: ConversationTurn }) {
+  const lines = [...scene.cast, ...(latest ? [{ roleId: latest.roleId, line: latest.answer, emotion: 'happy' as const }] : [])]
+  return <details className="generative-director-panel">
+    <summary><Eye size={16} />ORCA 角色幕后 · 看人格如何影响表达</summary>
+    <div className="generative-director-grid">{lines.map((line, index) => {
+      const persona = getPersona(line.roleId)
+      return <article key={`${line.roleId}-${index}`}><div className="generative-persona-heading"><strong>{persona.name}</strong><span>{persona.archetype}</span><em>{line.emotion ?? 'neutral'}</em></div><p>{persona.desire}</p><div className="generative-traits">{Object.entries(persona.traits).map(([trait, value]) => <span key={trait}><small>{trait}</small><i><b style={{ width: `${value * 100}%` }} /></i></span>)}</div></article>
+    })}</div>
+  </details>
 }
 
 export function GenerativeStart({ onStart, busy }: { onStart: (salary: number) => void; busy: boolean }) {
@@ -28,9 +65,9 @@ export function GenerativeStart({ onStart, busy }: { onStart: (salary: number) =
   </div>
 }
 
-function CastBubble({ roleId, line }: { roleId: string; line: string }) {
+function CastBubble({ roleId, line }: { roleId: string; line: import('@contracts/generative').CastLine }) {
   const persona = getPersona(roleId)
-  return <div className={`generative-cast ${roleId === 'friend' || roleId === 'chicken' ? 'friend' : ''}`}><span>{persona.name.slice(0, 1)}</span><div><strong>{persona.name}</strong><p>{line}</p></div></div>
+  return <div className={`generative-cast ${roleId === 'friend' || roleId === 'chicken' ? 'friend' : ''}`}><span>{persona.name.slice(0, 1)}</span><div><strong>{persona.name}<em className="generative-emotion">{line.emotion ?? 'neutral'}</em></strong><p><TypewriterText text={line.line} /></p></div></div>
 }
 
 function UpsellChip({ item, checked, onChange }: { item: UpsellSpec; checked: boolean; onChange: (checked: boolean) => void }) {
@@ -46,6 +83,8 @@ export function GenerativeShop({
   listening,
   onVoice,
   generationMode,
+  conversation,
+  suggestions,
 }: {
   scene: SceneSpec
   selected: string[]
@@ -55,9 +94,13 @@ export function GenerativeShop({
   listening: boolean
   onVoice: () => void
   generationMode: GenerationMode
+  conversation: ConversationTurn[]
+  suggestions: string[]
 }) {
   const [text, setText] = useState('')
-  useSpeakLines(scene.cast)
+  const latest = conversation.at(-1)
+  const latestForScene = latest?.chapter === scene.chapter ? latest : undefined
+  useSpeakLines([...scene.cast, ...(latestForScene ? [{ roleId: latestForScene.roleId, line: latestForScene.answer }] : [])])
   const submit = () => {
     const value = text.trim()
     if (!value) return
@@ -74,7 +117,10 @@ export function GenerativeShop({
       {scene.discount > 0 && <span className="generative-discount">下单再减 {scene.discount} 元</span>}
     </div>
     <div className="generative-upsells">{scene.upsells.map((item) => <UpsellChip key={item.id} item={item} checked={selected.includes(item.id)} onChange={(checked) => onSelect(checked ? [...selected, item.id] : selected.filter((id) => id !== item.id))} />)}</div>
-    <div className="generative-cast-list">{scene.cast.map((line, index) => <CastBubble key={`${line.roleId}-${index}`} roleId={line.roleId} line={line.line} />)}</div>
+    <div className="generative-cast-list">{scene.cast.map((line, index) => <CastBubble key={`${line.roleId}-${index}`} roleId={line.roleId} line={line} />)}</div>
+    {latestForScene && <div className="generative-conversation-dock"><span>刚刚回复 · {getPersona(latestForScene.roleId).name}</span><p><TypewriterText text={latestForScene.answer} /></p></div>}
+    <QuickReplies suggestions={suggestions} onIntent={onIntent} busy={busy} />
+    <RoleDirectorPanel scene={scene} latest={latestForScene} />
     <div className="generative-buy-zone">
       <button className="button primary generative-buy-button" disabled={busy} onClick={() => onIntent('buy', 'click')}><ShoppingBag size={22} /><span>{busy ? '订单飞来了…' : scene.ctaLabel}</span><ChevronRight size={22} /></button>
       <div className="generative-secondary-actions"><button className="button ghost" onClick={() => onIntent('skip', 'click')}><RotateCcw size={16} />换一批</button><button className="button ghost" onClick={() => onIntent('end', 'click')}><History size={16} />今天先逛到这里</button></div>
@@ -90,7 +136,7 @@ export function GenerativeShop({
 
 export function GenerativeFeedback({ state, onContinue }: { state: RunState; onContinue: () => void }) {
   const feedback = state.feedback
-  useSpeakLines(feedback ? [{ roleId: feedback.roleId, line: feedback.body }] : [])
+  useSpeakLines(feedback ? [{ roleId: feedback.roleId, line: feedback.body, emotion: feedback.kind === 'reveal' ? 'sharp' : feedback.kind === 'purchase' ? 'excited' : 'soft' }] : [])
   if (!feedback) return null
   const persona = getPersona(feedback.roleId)
   return <div className="screen fire-feedback-screen purchase">
@@ -98,7 +144,7 @@ export function GenerativeFeedback({ state, onContinue }: { state: RunState; onC
     <span className="fire-feedback-icon"><ShoppingBag size={30} /></span>
     <span className="eyebrow">{feedback.kind === 'chat' ? '角色回应' : feedback.kind === 'skip' ? '下一关已经准备好' : '快乐先到账 · 订单后生成'}</span>
     <h1>{feedback.title}</h1>
-    <div className="generative-feedback-role"><span>{persona.name.slice(0, 1)}</span><strong>{persona.name}</strong><p>{feedback.body}</p></div>
+    <div className="generative-feedback-role"><span>{persona.name.slice(0, 1)}</span><strong>{persona.name}</strong><p><TypewriterText text={feedback.body} /></p></div>
     {feedback.badge && <div className="fire-immune-card"><BadgeCheck size={24} /><span>爽感继续</span><strong>{feedback.badge}</strong></div>}
     <div className="generative-feedback-stats"><span>本章</span><strong>第 {state.chapter - 1} 章已完成</strong><span>当前快乐连击</span><strong>× {state.combo}</strong></div>
     <button className="button primary large full" onClick={onContinue}>继续买买买<ChevronRight size={19} /></button>

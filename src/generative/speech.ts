@@ -8,7 +8,7 @@ declare global {
 
 let lastOfflineVoice = ''
 let lastOfflineVoiceError = ''
-window.__fireOfflineVoiceState = () => ({ played: lastOfflineVoice === 'sherpa-onnx-wav', src: lastOfflineVoice, error: lastOfflineVoiceError })
+window.__fireOfflineVoiceState = () => ({ played: lastOfflineVoice !== '', src: lastOfflineVoice, error: lastOfflineVoiceError })
 
 let muted = false
 let queue: { roleId: string; line: string }[] = []
@@ -79,14 +79,14 @@ export function createSpeechRecognition(): SpeechRecognitionLike | null {
   return Constructor ? new Constructor() : null
 }
 
-export function playGenerativeWav(audioBase64: string): Promise<boolean> {
+export function playGenerativeWav(audioBase64: string, format: 'wav' | 'mp3' = 'wav'): Promise<boolean> {
   stopGenerativeSpeech()
   if (muted) return Promise.resolve(false)
-  const audio = new Audio(`data:audio/wav;base64,${audioBase64}`)
+  const audio = new Audio(`data:audio/${format === 'mp3' ? 'mpeg' : 'wav'};base64,${audioBase64}`)
   lastOfflineVoiceError = ''
   currentAudio = audio
   return new Promise((resolve) => {
-    audio.onended = () => { currentAudio = null; lastOfflineVoice = 'sherpa-onnx-wav'; resolve(true) }
+    audio.onended = () => { currentAudio = null; lastOfflineVoice = format === 'mp3' ? 'edge-tts-mp3' : 'sherpa-onnx-wav'; resolve(true) }
     audio.onerror = () => { currentAudio = null; lastOfflineVoice = ''; lastOfflineVoiceError = audio.error?.message ?? 'media error'; resolve(false) }
     void audio.play().catch((reason: unknown) => { currentAudio = null; lastOfflineVoice = ''; lastOfflineVoiceError = String(reason); resolve(false) })
   })

@@ -23,10 +23,16 @@ export const AiSceneSchema = z.object({
     dueChapter: z.number().int().positive(),
     kind: z.enum(['subscription', 'installment']),
   })).max(24),
-  cast: z.array(z.object({ roleId: z.string().min(2).max(30), line: z.string().min(2).max(140) })).min(1).max(2),
+  cast: z.array(z.object({
+    roleId: z.string().min(2).max(30),
+    line: z.string().min(2).max(140),
+    emotion: z.enum(['happy', 'stern', 'sharp', 'soft', 'excited', 'sly', 'neutral']).optional(),
+  })).min(1).max(2),
   emotionalReward: z.string().min(4).max(100),
   ctaLabel: z.string().min(2).max(20),
 }).strict()
+
+export const AiSceneBatchSchema = z.object({ scenes: z.array(AiSceneSchema).min(1).max(3) })
 
 export type AiScene = z.infer<typeof AiSceneSchema>
 

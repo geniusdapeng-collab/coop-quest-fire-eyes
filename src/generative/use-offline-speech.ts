@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
 import { trpc } from '@/providers/trpc'
 import { playGenerativeWav, speakGenerativeLines, stopGenerativeSpeech } from './speech'
+import type { RoleEmotion } from '@contracts/generative'
 
-export function useSpeakLines(lines: { roleId: string; line: string }[]): void {
+export function useSpeakLines(lines: { roleId: string; line: string; emotion?: RoleEmotion }[]): void {
   const speak = trpc.fireRun.speak.useMutation()
   const key = JSON.stringify(lines)
   useEffect(() => {
@@ -11,10 +12,10 @@ export function useSpeakLines(lines: { roleId: string; line: string }[]): void {
       for (const line of lines) {
         if (cancelled) return
         try {
-          const result = await speak.mutateAsync({ text: line.line, roleId: line.roleId })
+          const result = await speak.mutateAsync({ text: line.line, roleId: line.roleId, emotion: line.emotion ?? 'neutral' })
           if (cancelled) return
           if (result.available && result.audioBase64) {
-            const played = await playGenerativeWav(result.audioBase64)
+            const played = await playGenerativeWav(result.audioBase64, result.format)
             if (!played) speakGenerativeLines([line])
           } else {
             speakGenerativeLines([line])

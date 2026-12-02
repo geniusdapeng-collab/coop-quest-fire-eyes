@@ -13,6 +13,7 @@
 - `public/products/splash-dragon.webp`：西方喷火恶龙与紧抱钱袋的小鸡；小鸡带少量焦羽和擦伤，开屏使用大战后守护钱袋的非血腥表现。
 - `public/products/food-noodles.webp`、`food-curry.webp`、`food-burger.webp`、`food-bbq.webp`、`food-hotpot.webp`、`food-taro.webp`：用于 15 次“一口升级”的具象食物商业摄影图。
 - `public/products/fire-membership.webp`、`fire-coffee.webp`、`fire-course.webp`、`fire-quiz.webp`：分别为《火眼金睛》的会员试用、咖啡机分期、课程日历与人格测评场景生成，并进行了底部标识裁切与 WebP 压缩。
+- `public/products/fire-*-v2.webp`、`fire-*-v3.webp`：会员、咖啡、课程、测评、保温杯、外套、收纳和演出等 8 类视觉的第二、第三套生成摄影图，用于场景轮换与全屏沉浸背景。
 
 ## 音频素材
 
@@ -21,6 +22,7 @@
 - `public/audio/cues/products/*.mp3`：本项目生成的 64 套商品专属声音设计，以气泡、音调、和弦、节奏与少量塑形噪声区分食物、饮品、衣物、居家、出行、娱乐、学习与护理；不同商品不复用同一音频文件。同一外套的冷静回访共用同一套 cue。
 - `public/audio/cues/roar.mp3`：本项目合成的恶龙低吼。进入断崖时先停止上一段角色语音并播放低吼，再进入 `mother-crash-v3.mp3` 的刻薄清算台词。
 - `scripts/export-audio-manifest.mjs`、`scripts/export-fire-audio.mjs`、`scripts/generate-audio-assets.py`：从当前 TypeScript 商品与台词数据重建音频清单和 MP3 的可复现脚本；语音生成依赖见 `scripts/requirements-audio.txt`。
+- `edge-tts`：用于动态自然神经音色与角色情绪配音，来源为 [rany2/edge-tts](https://github.com/rany2/edge-tts)，通过 `scripts/edge-tts-worker.py` 在服务端生成 MP3。在线语音服务及其输出音频的正式商业使用范围需另行复核。
 - `sherpa-onnx`：用于服务端动态中文语音合成，代码采用 Apache License 2.0，来源于 [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)。生产构建将 `sherpa-onnx-node`、`sherpa-onnx-linux-x64` 及其 `libonnxruntime.so`、`libsherpa-onnx-c-api.so` 一并外置打包。
 - `sherpa-onnx-vits-zh-ll`：中文 VITS 模型，来自 [官方 tts-models 发布页](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models)。模型 README 说明由社区基于 VITS-fast-fine-tuning 贡献训练；权重未随仓库发布，正式商业使用前需单独复核其数据与输出音频许可。
 

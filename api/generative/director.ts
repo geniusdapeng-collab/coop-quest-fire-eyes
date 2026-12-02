@@ -1,10 +1,11 @@
-import { generateObject, generateText } from 'ai'
+import { generateObject } from 'ai'
+import { z } from 'zod'
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
 import type { SceneSpec } from '../../contracts/generative'
-import { AiSceneSchema, toSceneSpec, validateBusinessRules, type AiScene } from './schema'
+import { AiSceneBatchSchema, AiSceneSchema, toSceneSpec, validateBusinessRules, type AiScene } from './schema'
 import { makeOfflineScene } from './offline'
 import { listModels, classifyAiError, AiUnavailable, AiMisconfigured, ContentRejected } from '../ai/ai-client'
-import { kimiGw } from '../ai/provider'
+import { customModelId, kimiGw } from '../ai/provider'
 import { PERSONA_MAP } from '../../contracts/personas'
 
 const DirectorState = Annotation.Root({
@@ -18,7 +19,7 @@ const DirectorState = Annotation.Root({
 
 let modelPromise: Promise<string> | null = null
 async function defaultModel(): Promise<string> {
-  modelPromise ??= listModels().then((result) => result.defaultModelId)
+  modelPromise ??= customModelId() ? Promise.resolve(customModelId()!) : listModels().then((result) => result.defaultModelId)
   return modelPromise
 }
 
@@ -81,6 +82,83 @@ futureCharges 可以是会员月费或后续分期，但必须注明 label、amo
 
 const director = createDirector()
 
+const ORCA_GUIDE = JSON.stringify(
+  [...PERSONA_MAP.values()].map((persona) => ({
+    id: persona.id,
+    traits: persona.traits,
+    desire: persona.desire,
+    style: persona.speakingStyle,
+  })),
+)
+
+const BatchState = Annotation.Root({
+  seed: Annotation<string>,
+  startChapter: Annotation<number>,
+  count: Annotation<number>,
+  recentTitles: Annotation<string[]>,
+  candidates: Annotation<AiScene[]>,
+  scenes: Annotation<SceneSpec[]>,
+  error: Annotation<string | null>,
+})
+
+const batchDirector = new StateGraph(BatchState)
+  .addNode('design', async (state) => {
+    try {
+      const model = await defaultModel()
+      const result = await generateObject({
+        model: kimiGw(model),
+        schema: AiSceneBatchSchema,
+        prompt: `为中文消费养成游戏《小鸡下蛋之火眼金睛》连续生成 ${state.count} 个模拟商城场景，从第 ${state.startChapter} 章开始。
+目标：先让玩家丝滑心动地买，不提前教育、不提前揭穿陷阱；后续账单由程序计算。
+必须输出 ${state.count} 个不同的虚构商品与营销剧本，商品、生活想象、角色短台词都要有明显差异，不能复读模板。
+章节价格曲线：1-3 章 20-500 元；4-6 章 500-3000 元；7-10 章 3000-20000 元；11-15 章 20000-100000 元；16 章后可到 100 万元。
+必须给出具体商品、具体生活想象、行动按钮、1-2 个附加项和 1-2 位角色短台词。
+futureCharges 可以是会员月费或后续分期，不需要就返回空数组；dueChapter 必须晚于对应章节。
+角色及人格（参考 ORCA BigFive）：${ORCA_GUIDE}
+让不同人格影响措辞、情绪和接话方式，角色必须说具体商品相关的话，不要说“本期商品”之类的空泛模板。
+避免与最近商品重复：${state.recentTitles.join('、') || '暂无'}。
+输出严格符合 Schema，不要额外文字。`,
+        providerOptions: { 'kimi-gw': { max_completion_tokens: 3200, reasoning_effort: 'low' } },
+      })
+      return { candidates: result.object.scenes, error: null }
+    } catch (error) {
+      return { candidates: [], scenes: Array.from({ length: state.count }, (_, index) => makeOfflineScene(state.seed, state.startChapter + index)), error: degradationMessage(error) }
+    }
+  })
+  .addNode('validate', (state) => {
+    if (!state.candidates.length) return {}
+    const scenes = state.candidates.map((candidate, index) => {
+      try {
+        const scene = toSceneSpec(candidate, state.seed, state.startChapter + index)
+        validateBusinessRules(scene)
+        return scene
+      } catch {
+        return makeOfflineScene(state.seed, state.startChapter + index)
+      }
+    })
+    return { scenes, error: null }
+  })
+  .addNode('cast', (state) => {
+    if (!state.scenes.length) return {}
+    const scenes = state.scenes.map((scene) => ({
+      ...scene,
+      cast: scene.cast.map((line, index) => PERSONA_MAP.has(line.roleId) ? line : { roleId: index === 0 ? 'merchant' : 'friend', line: line.line }),
+    }))
+    return { scenes }
+  })
+  .addEdge(START, 'design')
+  .addEdge('design', 'validate')
+  .addEdge('validate', 'cast')
+  .addEdge('cast', END)
+
+const compiledBatchDirector = batchDirector.compile()
+
+export async function generateNextScenes(seed: string, startChapter: number, count: number, recentTitles: string[]): Promise<{ scenes: SceneSpec[]; notice: string | null }> {
+  const result = await compiledBatchDirector.invoke({ seed, startChapter, count, recentTitles, candidates: [], scenes: [], error: null })
+  const scenes = result.scenes.length ? result.scenes : Array.from({ length: count }, (_, index) => makeOfflineScene(seed, startChapter + index))
+  return { scenes, notice: result.error }
+}
+
 export async function generateNextScene(seed: string, chapter: number, recentTitles: string[]): Promise<{ scene: SceneSpec; notice: string | null }> {
   const result = await director.invoke({ seed, chapter, recentTitles, candidate: null, scene: null, error: null })
   return {
@@ -89,21 +167,45 @@ export async function generateNextScene(seed: string, chapter: number, recentTit
   }
 }
 
-export async function generateRoleReply(scene: SceneSpec, question: string): Promise<{ text: string; notice: string | null }> {
+const ReplySchema = z.object({
+  text: z.string().min(2).max(180),
+  suggestions: z.array(z.string().min(2).max(14)).min(2).max(4),
+})
+
+export async function generateRoleReply(scene: SceneSpec, question: string, history: { question: string; answer: string }[] = []): Promise<{ text: string; roleId: string; suggestions: string[]; notice: string | null }> {
+  const aliases: Record<string, string[]> = {
+    father: ['老丈人', '岳父', '数学老师'],
+    mother: ['丈母娘', '岳母'],
+    chicken: ['小鸡', '鸡宝'],
+    dragon: ['恶龙', '龙龙'],
+    friend: ['闺蜜'],
+  }
+  const aliasRoleEntry = Object.entries(aliases).find(([, names]) => names.some((name) => question.includes(name)))
+  const namedRole = aliasRoleEntry ? PERSONA_MAP.get(aliasRoleEntry[0]) : [...PERSONA_MAP.values()].find((persona) => question.includes(persona.name))
+  const speaker = namedRole ?? PERSONA_MAP.get(scene.cast[0]?.roleId) ?? PERSONA_MAP.get('merchant')!
   try {
     const model = await defaultModel()
-    const result = await generateText({
+    const result = await generateObject({
       model: kimiGw(model),
-      prompt: `你是当前模拟商城里的角色。用中文自然短句回答玩家，最多 80 字。
-只谈当前虚构商品和订单，不提供真实财务建议，不编造额外优惠，不引导真实支付。
+      schema: ReplySchema,
+      prompt: `你扮演《小鸡下蛋之火眼金睛》里的「${speaker.name}」，角色原型：${speaker.archetype}。
+ORCA BigFive 人格：${JSON.stringify(speaker.traits)}。
+角色目标：${speaker.desire}。说话风格：${speaker.speakingStyle}。
+只谈当前虚构商品、订单和玩家感受，不提供真实财务建议，不编造优惠，不引导真实支付。
 当前商品：${scene.productName}；当前价格：${scene.basePrice} 元；生活想象：${scene.emotionalReward}。
-玩家问题：${question}`,
-      providerOptions: { 'kimi-gw': { max_completion_tokens: 240 } },
+最近对话：${JSON.stringify(history)}。
+玩家刚刚说：${question}。
+请完全用该人格回答，简短、具体、有情绪，像真实角色而不是客服模板。
+同时生成 2-4 个玩家可以一键发送的后续短回复，要包含不同意图，例如购买、追问、换一批或结束，不能全部一样。`,
+      providerOptions: { 'kimi-gw': { max_completion_tokens: 520, reasoning_effort: 'low' } },
     })
-    const text = result.text.trim()
-    if (!text) return { text: `这件${scene.productName}最打动人的，是${scene.emotionalReward}。喜欢就可以进一步了解，不必为了被推荐而勉强自己。`, notice: null }
-    return { text, notice: null }
+    return { text: result.object.text, roleId: speaker.id, suggestions: result.object.suggestions, notice: null }
   } catch (error) {
-    return { text: `你问“${question}”。因为这件商品刚好对上了你最近表现出的喜欢；不过买不买由你，不需要先证明什么。`, notice: degradationMessage(error) }
+    return {
+      text: `你问“${question}”。${scene.emotionalReward}，这才是这件商品最打动人的地方。喜欢可以进一步了解，不必为了被推荐而勉强自己。`,
+      roleId: speaker.id,
+      suggestions: ['就买这个', '为什么推荐这个？', '换一批', '今天先逛到这里'],
+      notice: degradationMessage(error),
+    }
   }
 }

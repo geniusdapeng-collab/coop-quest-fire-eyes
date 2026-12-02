@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyIntent, createInitialRun, getFinalSummary, sceneTotal } from './order-engine'
 import { makeOfflineScene } from './offline'
-import { toSceneSpec, validateBusinessRules } from './schema'
+import { AiSceneBatchSchema, toSceneSpec, validateBusinessRules } from './schema'
 
 describe('无限生成订单引擎', () => {
   it('同 seed 可复现，不同 seed 的场景与价格不同', () => {
@@ -79,6 +79,17 @@ describe('无限生成订单引擎', () => {
 })
 
 describe('AI 场景业务校验', () => {
+  it('批量场景允许不同人格与情绪角色', () => {
+    const parsed = AiSceneBatchSchema.parse({ scenes: [{
+      title: '温暖保温杯', salesPitch: '冬天刚刚好', productName: '森林绿保温杯', category: 'live',
+      visualKey: 'cup', basePrice: 29, shipping: 6, discount: 0, upsells: [], futureCharges: [],
+      cast: [{ roleId: 'father', line: '先想清楚再买', emotion: 'stern' }, { roleId: 'friend', line: '喜欢也别忘了照顾自己', emotion: 'soft' }],
+      emotionalReward: '随时有口热水', ctaLabel: '就它了',
+    }] })
+    expect(parsed.scenes[0].cast[0].emotion).toBe('stern')
+    expect(parsed.scenes[0].cast[1].emotion).toBe('soft')
+  })
+
   it('拒绝真实品牌和过去到期的费用', () => {
     const valid = {
       title: '温暖保温杯', salesPitch: '冬天刚刚好', productName: '森林绿保温杯', category: 'live' as const,

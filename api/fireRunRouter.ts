@@ -2,10 +2,10 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { createRouter, publicQuery } from './middleware'
 import { createInitialRun, applyIntent, getFinalSummary } from './generative/order-engine'
-import { generateNextScene, generateRoleReply } from './generative/director'
+import { generateNextScenes, generateRoleReply } from './generative/director'
 import { findRun, insertRun, updateRun } from './queries/runs'
 import { listModels } from './ai/ai-client'
-import { synthesizeChinese, voiceStatus } from './generative/voice'
+import { synthesizeSpeech, voiceStatus } from './generative/voice'
 
 const runIdSchema = z.string().uuid()
 const intentSchema = z.object({
@@ -19,16 +19,30 @@ const intentSchema = z.object({
 async function requireRun(runId: string) {
   const state = await findRun(runId)
   if (!state) throw new TRPCError({ code: 'NOT_FOUND', message: '副本不存在或已过期，请重新开局。' })
+  state.conversation ??= []
+  state.suggestions ??= ['就买这个', '为什么推荐这个？', '还有别的吗？', '我想听点夸夸', '今天先逛到这里']
   return state
 }
 
 export const fireRunRouter = createRouter({
   create: publicQuery
-    .input(z.object({ salary: z.number().int().min(1000).max(1_000_000).default(6000), seed: z.string().min(3).max(64).optional() }))
+    .input(z.object({ salary: z.number().int().min(1000).max(1_000_000).default(6000), seed: z.string().min(3).max(64).optional(), mode: z.enum(['ai', 'offline']).default('ai') }))
     .mutation(async ({ input }) => {
       const id = crypto.randomUUID()
       const seed = input.seed ?? crypto.randomUUID().replaceAll('-', '').slice(0, 16)
       const state = createInitialRun(id, seed, input.salary)
+      if (input.mode === 'ai') {
+        const { scenes, notice } = await generateNextScenes(seed, 1, 3, [])
+        state.currentScene = scenes[0]
+        state.queue = scenes.slice(1)
+        const generatedCount = scenes.filter((scene) => scene.generationMode === 'ai').length
+        state.generation.active = generatedCount > 0 ? 'ai' : 'offline'
+        state.generation.generatedCount = generatedCount
+        state.generation.notice = notice ?? (generatedCount > 0 ? 'AI 开场场景已就绪。' : 'AI 暂不可用，已使用本地开场。')
+      } else {
+        state.generation.preferred = 'offline'
+        state.generation.notice = '已选择本地无限生成。'
+      }
       await insertRun(state)
       return { state, summary: null }
     }),
@@ -41,8 +55,11 @@ export const fireRunRouter = createRouter({
   act: publicQuery.input(intentSchema).mutation(async ({ input }) => {
     const state = await requireRun(input.runId)
     if (input.type === 'chat' && state.status === 'shopping') {
-      const reply = await generateRoleReply(state.currentScene, input.text?.trim() || '你为什么推荐这个？')
-      state.feedback = { kind: 'chat', title: '商家来接住这句话', body: reply.text, roleId: 'merchant' }
+      const reply = await generateRoleReply(state.currentScene, input.text?.trim() || '你为什么推荐这个？', state.conversation.slice(-3))
+      state.feedback = { kind: 'chat', title: '角色来接住这句话', body: reply.text, roleId: reply.roleId }
+      state.conversation.push({ id: crypto.randomUUID(), chapter: state.chapter, question: input.text?.trim() || '你为什么推荐这个？', answer: reply.text, roleId: reply.roleId, channel: input.channel, suggestions: reply.suggestions })
+      state.conversation = state.conversation.slice(-10)
+      state.suggestions = reply.suggestions
       state.generation.notice = reply.notice
       const saved = await updateRun(state, state.revision)
       if (!saved) return { state: await requireRun(input.runId), summary: null }
@@ -63,16 +80,17 @@ export const fireRunRouter = createRouter({
     const state = await requireRun(input.runId)
     if (state.status === 'settled') return { state, summary: getFinalSummary(state) }
     const missing = Math.max(0, 2 - state.queue.length)
-    const recentTitles = state.history.slice(-6).map((item) => item.title)
-    const jobs = Array.from({ length: missing }, (_, index) => generateNextScene(state.seed, state.chapter + state.queue.length + index, recentTitles))
-    for (const job of jobs) {
-      const { scene, notice } = await job
-      state.queue.push(scene)
-      if (scene.generationMode === 'ai') {
-        state.generation.active = 'ai'
-        state.generation.generatedCount += 1
+    if (missing > 0) {
+      const recentTitles = state.history.slice(-6).map((item) => item.title)
+      const { scenes, notice } = await generateNextScenes(state.seed, state.chapter + state.queue.length, missing, recentTitles)
+      for (const scene of scenes) {
+        state.queue.push(scene)
+        if (scene.generationMode === 'ai') {
+          state.generation.active = 'ai'
+          state.generation.generatedCount += 1
+        }
       }
-      state.generation.notice = notice ?? (scene.generationMode === 'ai' ? 'AI 场景已就绪。' : state.generation.notice)
+      state.generation.notice = notice ?? (scenes.some((scene) => scene.generationMode === 'ai') ? 'AI 场景已就绪。' : state.generation.notice)
     }
     const saved = await updateRun(state, state.revision)
     if (!saved) return { state: await requireRun(input.runId), summary: null }
@@ -84,14 +102,18 @@ export const fireRunRouter = createRouter({
     return { configured: true, defaultModelId: result.defaultModelId, availableModels: result.models.length }
   }),
 
-  voiceStatus: publicQuery.query(() => voiceStatus()),
+  voiceStatus: publicQuery.query(async () => voiceStatus()),
 
   speak: publicQuery
-    .input(z.object({ text: z.string().min(1).max(240), roleId: z.string().min(1).max(40).default('merchant') }))
+    .input(z.object({
+      text: z.string().min(1).max(240),
+      roleId: z.string().min(1).max(40).default('merchant'),
+      emotion: z.enum(['happy', 'stern', 'sharp', 'soft', 'excited', 'sly', 'neutral']).default('neutral'),
+    }))
     .mutation(async ({ input }) => {
-      const status = voiceStatus()
+      const status = await voiceStatus()
       if (!status.available) return { available: false, audioBase64: null, sampleRate: 0, engine: status.engine }
-      const audio = await synthesizeChinese(input.text, input.roleId)
+      const audio = await synthesizeSpeech(input.text, input.roleId, input.emotion)
       return { available: true, ...audio, engine: status.engine }
     }),
 })

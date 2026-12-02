@@ -17,9 +17,22 @@ export interface FutureChargeSpec {
   kind: 'subscription' | 'installment'
 }
 
+export type RoleEmotion = 'happy' | 'stern' | 'sharp' | 'soft' | 'excited' | 'sly' | 'neutral'
+
 export interface CastLine {
   roleId: string
   line: string
+  emotion?: RoleEmotion
+}
+
+export interface ConversationTurn {
+  id: string
+  chapter: number
+  question: string
+  answer: string
+  roleId: string
+  channel: InteractionChannel
+  suggestions: string[]
 }
 
 export interface SceneSpec {
@@ -53,7 +66,7 @@ export interface OrderRecord {
 }
 
 export interface RunFeedback {
-  kind: 'purchase' | 'skip' | 'chat' | 'ending' | 'resume'
+  kind: 'purchase' | 'fixed' | 'reveal' | 'skip' | 'chat' | 'ending' | 'resume'
   title: string
   body: string
   roleId: string
@@ -77,6 +90,8 @@ export interface RunState {
   orders: OrderRecord[]
   futureCharges: FutureChargeSpec[]
   history: { chapter: number; title: string; action: string; amount: number }[]
+  conversation: ConversationTurn[]
+  suggestions: string[]
   feedback: RunFeedback | null
   generation: {
     preferred: GenerationMode
