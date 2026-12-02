@@ -33,3 +33,19 @@ __pycache__/
 
 # Local build cleanup history
 .game-build-files.json
+# Environment variables
+.env.local
+.env.*.local
+# Database
+*.db
+*.sqlite
+*.sqlite3
+db/migrations/*.sql
+# TypeScript cache
+*.tsbuildinfo
+# Build outputs
+dist/
+build/
+# Test coverage
+coverage/
+.nyc_output/
