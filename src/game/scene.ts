@@ -19,6 +19,10 @@ export interface SceneStats {
   heroY?: number
 }
 
+export interface CoopSceneOptions {
+  immersive?: () => boolean
+}
+
 export interface CoopScene {
   dispose: () => void
   getStats: () => SceneStats
@@ -172,7 +176,7 @@ function makeEventProps(): Record<SceneKind, THREE.Group> {
   return groups
 }
 
-export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
+export function createCoopScene(canvas: HTMLCanvasElement, options: CoopSceneOptions = {}): CoopScene {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const renderer = new THREE.WebGLRenderer({
     canvas, antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance',
@@ -310,6 +314,7 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
   scene.add(confetti)
 
   let lastSnapshot = gameStore.getSnapshot()
+  let lastExternalImmersive = options.immersive?.() ?? false
   let lastDay = -1
   let pulse = 0
   let celebrationTime = 0
@@ -436,7 +441,7 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
       targetBackground.setHex(sceneKind === 'coat' ? 0xF2DFD0 : sceneKind === 'concert' ? 0xDCE4EE : sceneKind === 'summary' ? 0xDCEBDC : 0xDDEBE4)
     }
     const feedbackEvent = snapshot.feedback ? EVENT_MAP.get(snapshot.feedback.eventId) : null
-    immersiveMode = Boolean(
+    immersiveMode = options.immersive?.() ?? Boolean(
       (snapshot.screen === 'event' && currentEvent?.kind === 'optional')
       || (snapshot.screen === 'feedback' && feedbackEvent?.kind === 'optional')
       || (['product-detail', 'battle'].includes(snapshot.screen) && currentEvent?.kind === 'optional')
@@ -479,8 +484,10 @@ export function createCoopScene(canvas: HTMLCanvasElement): CoopScene {
 
   const loop = new GameLoop({
     update: (dt) => {
-      if (gameStore.getSnapshot() !== lastSnapshot) {
+      const externalImmersive = options.immersive?.()
+      if (gameStore.getSnapshot() !== lastSnapshot || (externalImmersive !== undefined && externalImmersive !== lastExternalImmersive)) {
         lastSnapshot = gameStore.getSnapshot()
+        if (externalImmersive !== undefined) lastExternalImmersive = externalImmersive
         sync()
       }
       elapsed += dt

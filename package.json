@@ -1,7 +1,7 @@
 {
-  "name": "coop-quest-save-money",
+  "name": "coop-quest-fire-eyes",
   "private": true,
-  "version": "0.14.1",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,6 +13,7 @@
     "verify:acceptance": "node scripts/browser-acceptance.mjs",
     "verify:conflict": "node scripts/browser-conflict.mjs",
     "verify:audio": "node scripts/browser-audio.mjs",
+    "verify:fire": "node scripts/browser-fire-eyes.mjs",
     "audio:manifest": "node scripts/export-audio-manifest.mjs",
     "audio:generate": "python3 scripts/generate-audio-assets.py"
   },
@@ -37,7 +38,7 @@
     "vite": "^7.2.2",
     "vitest": "^4.1.12"
   },
-  "description": "小鸡下蛋三部曲·省钱篇：可重玩的家庭财务养成游戏",
+  "description": "小鸡下蛋之火眼金睛：消费陷阱免疫沙盒",
   "license": "MIT",
   "repository": {
     "type": "git",

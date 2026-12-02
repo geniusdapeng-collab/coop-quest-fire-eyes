@@ -1,5 +1,5 @@
 import { Routes, Route } from 'react-router'
-import Home from './pages/Home'
+import Home from './pages/FireHome'
 
 export default function App() {
   return (

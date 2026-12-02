@@ -1,13 +1,13 @@
 {
-  "name": "小鸡下蛋之十恶大败痛改前非",
-  "short_name": "小鸡下蛋",
-  "description": "别人只想让你消费，我只想帮你省钱。",
+  "name": "小鸡下蛋之火眼金睛",
+  "short_name": "火眼金睛",
+  "description": "坑先踩一遍，现实少交学费。消费陷阱免疫沙盒。",
   "lang": "zh-CN",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#F7FAF7",
-  "theme_color": "#2F6D62",
+  "background_color": "#F4F0F8",
+  "theme_color": "#342650",
   "icons": [
     { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }

@@ -1,4 +1,4 @@
-const CACHE = 'chicken-month-static-v1'
+const CACHE = 'fire-eyes-static-v1'
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()
