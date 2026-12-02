@@ -46,7 +46,16 @@ function processDueCharges(state: RunState): void {
   state.futureCharges = state.futureCharges.filter((charge) => charge.dueChapter > state.chapter)
 }
 
+export function queueAfterCurrentChapter(state: Pick<RunState, 'chapter' | 'queue'>): SceneSpec[] {
+  const queue: SceneSpec[] = []
+  for (const scene of state.queue) {
+    if (scene.chapter === state.chapter + queue.length + 1) queue.push(scene)
+  }
+  return queue
+}
+
 function advanceScene(state: RunState): void {
+  state.queue = queueAfterCurrentChapter(state)
   state.chapter += 1
   state.currentScene = state.queue.shift() ?? makeOfflineScene(state.seed, state.chapter)
   state.suggestions = suggestionsForScene(state.currentScene)
@@ -121,7 +130,9 @@ export function applyIntent(state: RunState, intent: RunIntent): RunState {
   state.feedback = {
     kind: 'purchase',
     title: state.combo >= 3 ? `快乐连击 × ${state.combo}，爽感继续！` : '快乐到账，这次选得真漂亮',
-    body: `${scene.emotionalReward}。${selectedUpsells.length ? '升级也一起安排上了，快乐再加一层。' : '这份喜欢已经稳稳收好。'}`,
+    body: state.combo >= 4
+      ? `咕哒！第 ${state.combo} 枚快乐蛋进窝！我给「${scene.productName}」在图鉴上盖个爪印。`
+      : `想到${scene.emotionalReward}，我都替你笑了。${selectedUpsells.length ? '你挑的搭配也一起记好了。' : '这一份喜欢刚刚好。'}`,
     roleId: state.combo >= 4 ? 'chicken' : 'friend',
     badge: state.combo >= 3 ? `快乐连击 × ${state.combo}` : '快乐图鉴 + 1',
   }

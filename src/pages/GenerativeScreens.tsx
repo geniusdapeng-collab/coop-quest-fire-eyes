@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, BadgeCheck, ChevronRight, Eye, History, Mic, Pause, Play, RotateCcw, Send, ShieldCheck, ShoppingBag, Sparkles, Square, X } from 'lucide-react'
-import type { ConversationTurn, FinalSummary, GenerationMode, IntentType, InteractionChannel, RoleReply, RunState, SceneSpec, UpsellSpec } from '@contracts/generative'
+import { ArrowLeft, BadgeCheck, ChevronRight, ClipboardList, Eye, History, Mic, Pause, Play, RotateCcw, Send, ShieldCheck, ShoppingBag, Sparkles, Square, X } from 'lucide-react'
+import type { ConversationTurn, FinalSummary, GenerationMode, IntentType, InteractionChannel, ProductProfile, RoleReply, RunState, SceneSpec, UpsellSpec } from '@contracts/generative'
 import { getPersona } from '@contracts/personas'
 import { useSpeakLines } from '@/generative/use-offline-speech'
 import { intentForQuickReply } from '@/generative/intent'
+import { ProductReviewCloud } from './ProductReviewCloud'
 
 export function money(value: number): string {
   return value.toLocaleString('zh-CN', { minimumFractionDigits: value % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })
@@ -83,7 +84,6 @@ export function RoleConversationModal({ scene, turn, suggestions, busy, onClose,
   onCloseRef.current = onClose
   const pending = turn?.answer === '正在组织语言…'
   const replies = pending || !turn ? [] : turn.replies ?? [{ roleId: turn.roleId, text: turn.answer, emotion: 'neutral' as const, notice: turn.notice }]
-  const loadingRoles = [...scene.cast.map((line) => line.roleId), 'father', 'friend'].filter((roleId, index, all) => all.indexOf(roleId) === index).slice(0, 2)
 
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -128,10 +128,7 @@ export function RoleConversationModal({ scene, turn, suggestions, busy, onClose,
       </header>
       <div className="role-conversation-question" id="role-conversation-question"><span>你刚刚说</span><p>{turn?.question ?? '正在把你的问题带给角色…'}</p></div>
       <div className="role-conversation-replies" aria-live="polite">
-        {pending ? loadingRoles.map((roleId) => {
-          const persona = getPersona(roleId)
-          return <article className="role-reply-card role-reply-loading" key={roleId}><span className="role-reply-avatar">{persona.name.slice(0, 1)}</span><div className="role-reply-content"><div className="role-reply-heading"><strong>{persona.name}</strong><span>{persona.archetype}</span></div><p><i className="role-thinking-dot" />正在用自己的视角组织语言…</p></div></article>
-        }) : replies.map((reply) => <RoleReplyCard key={reply.roleId} reply={reply} />)}
+        {pending ? <p className="role-reply-pending"><i className="role-thinking-dot" aria-hidden="true" />正在组织两位角色的回复…</p> : replies.map((reply) => <RoleReplyCard key={reply.roleId} reply={reply} />)}
       </div>
       {turn?.notice && !pending && <button className="button ghost role-conversation-retry" disabled={busy} onClick={() => onIntent('chat', 'text', turn.question)}>重试整组 AI 回复</button>}
       <QuickReplies suggestions={suggestions} onIntent={onIntent} busy={busy} label="继续追问 · 随商品变化" />
@@ -164,6 +161,21 @@ function CastBubble({ roleId, line }: { roleId: string; line: import('@contracts
 
 function UpsellChip({ item, checked, onChange }: { item: UpsellSpec; checked: boolean; onChange: (checked: boolean) => void }) {
   return <label className={`generative-upsell ${checked ? 'checked' : ''}`}><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span><strong>{item.label}</strong><small>{checked ? '升级一起安排' : '点一下再加一层快乐'}</small></span></label>
+}
+
+function ProductProfileDetails({ profile }: { profile: ProductProfile }) {
+  return <details className="generative-product-profile">
+    <summary><ClipboardList size={17} aria-hidden="true" />商品服务档案<ChevronRight size={16} aria-hidden="true" /></summary>
+    <dl>
+      <dt>提供方</dt><dd>{profile.seller}</dd>
+      <dt>包含内容</dt><dd>{profile.included.join('、')}</dd>
+      <dt>规格</dt><dd>{profile.specifications.map(({ label, value }, index) => <span key={`${label}-${index}`}>{label} · {value}</span>)}</dd>
+      <dt>交付方式</dt><dd>{profile.fulfillment}</dd>
+      <dt>适合场景</dt><dd>{profile.suitableFor}</dd>
+      <dt>使用限制</dt><dd>{profile.restrictions}</dd>
+      <dt>售后规则</dt><dd>{profile.afterSales}</dd>
+    </dl>
+  </details>
 }
 
 export function GenerativeShop({
@@ -209,24 +221,23 @@ export function GenerativeShop({
     onIntent('chat', 'text', value)
     setText('')
   }
-  return <div className="screen generative-shop-screen">
+  return <><div className="screen generative-shop-screen">
     <div className="fire-simulation-bar"><Eye size={15} /><span>第 {scene.chapter} 章 · 黄鼠狼模拟商城</span><strong>{generationMode === 'ai' ? 'AI 场景' : '本地场景'} · 不会真实扣款</strong></div>
     <div className="generative-scene-heading"><span>{scene.salesPitch}</span><h1>{scene.title}</h1><p>{scene.emotionalReward}。</p></div>
     <div className="generative-price-card">
       <span className="fire-live-tag">本章心动款</span>
       <h2>{scene.productName}</h2>
-      <div className="generative-price"><small>¥</small><strong>{money(scene.basePrice)}</strong><span>{scene.shipping ? `另加 ${scene.shipping} 元运费` : '包邮'}</span></div>
+      <div className="generative-price"><small>¥</small><strong>{money(scene.basePrice)}</strong><span>{scene.shipping ? `另加 ${scene.shipping} 元运费` : scene.productProfile?.fulfillmentMethod === 'shipment' ? '包邮' : '无需运费'}</span></div>
       {scene.discount > 0 && <span className="generative-discount">下单再减 {scene.discount} 元</span>}
     </div>
+    <ProductReviewCloud key={scene.id} scene={scene} />
+    {scene.productProfile && <ProductProfileDetails key={scene.id} profile={scene.productProfile} />}
     <div className="generative-upsells">{scene.upsells.map((item) => <UpsellChip key={item.id} item={item} checked={selected.includes(item.id)} onChange={(checked) => onSelect(checked ? [...selected, item.id] : selected.filter((id) => id !== item.id))} />)}</div>
     <div className="generative-cast-list">{scene.cast.map((line, index) => <CastBubble key={`${line.roleId}-${index}`} roleId={line.roleId} line={line} />)}</div>
     {latestForScene && <div className="generative-conversation-dock" aria-live="polite"><span>{replyPending ? '两位角色正在组织语言' : latestForScene.notice ? '角色讨论 · 部分降级' : `AI 角色讨论 · ${latestForScene.replies?.length ?? 1} 位角色`}</span><p><TypewriterText text={latestForScene.answer} /></p><div className="generative-conversation-actions"><button className="button ghost" disabled={replyPending} onClick={onOpenConversation}>展开角色对话</button>{latestForScene.notice && !replyPending && <button className="button ghost" disabled={busy} onClick={() => onIntent('chat', 'text', latestForScene.question)}>重试整组回复</button>}</div></div>}
     <QuickReplies suggestions={suggestions} onIntent={onIntent} busy={busy} />
     <RoleDirectorPanel scene={scene} latest={latestForScene} generation={generation} />
-    <div className="generative-buy-zone">
-      <button className="button primary generative-buy-button" disabled={busy} onClick={() => onIntent('buy', 'click')}><ShoppingBag size={22} /><span>{busy ? '订单飞来了…' : scene.ctaLabel}</span><ChevronRight size={22} /></button>
-      <div className="generative-secondary-actions"><button className="button ghost" onClick={() => onIntent('skip', 'click')}><RotateCcw size={16} />换一批</button><button className="button ghost" onClick={() => onIntent('end', 'click')}><History size={16} />今天先逛到这里</button></div>
-    </div>
+    <div className="generative-secondary-actions"><button className="button ghost" disabled={busy} onClick={() => onIntent('skip', 'click')}><RotateCcw size={16} />换一批</button><button className="button ghost" disabled={busy} onClick={() => onIntent('end', 'click')}><History size={16} />今天先逛到这里</button></div>
     <div className="generative-command-bar">
       <input value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') submit() }} placeholder="问问这件商品，两位角色一起回答" aria-label="和商家说话" />
       <button className="icon-button" title="发送给两位角色" aria-label="发送文字" disabled={busy || !text.trim()} onClick={submit}><Send size={18} /></button>
@@ -234,6 +245,9 @@ export function GenerativeShop({
     </div>
     <span className="generative-command-hint">{listening ? '正在听你说“买”…' : '发送文字会弹出双角色讨论，不会自动下单。'}</span>
   </div>
+  <footer className="generative-buy-zone" aria-label="商品下单">
+    <button className="button primary generative-buy-button" disabled={busy} onClick={() => onIntent('buy', 'click')}><ShoppingBag size={20} aria-hidden="true" /><span>{busy ? '正在处理…' : scene.ctaLabel}</span><ChevronRight size={20} aria-hidden="true" /></button>
+  </footer></>
 }
 
 export function GenerativeFeedback({ state, onContinue }: { state: RunState; onContinue: () => void }) {

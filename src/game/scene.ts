@@ -21,6 +21,7 @@ export interface SceneStats {
 
 export interface CoopSceneOptions {
   immersive?: () => boolean
+  hideChicken?: boolean
 }
 
 export interface CoopScene {
@@ -242,6 +243,7 @@ export function createCoopScene(canvas: HTMLCanvasElement, options: CoopSceneOpt
   const chicken = makeChicken()
   chicken.position.set(0.75, 0.14, 1.25)
   chicken.rotation.y = -0.1
+  chicken.visible = !options.hideChicken
   world.add(chicken)
   const wingLeft = chicken.getObjectByName('wing-left')!
   const wingRight = chicken.getObjectByName('wing-right')!

@@ -44,6 +44,19 @@ export interface ConversationTurn {
   replies?: RoleReply[]
 }
 
+export interface ProductProfile {
+  kind: 'goods' | 'service' | 'digital' | 'bundle'
+  seller: string
+  included: string[]
+  specifications: { label: string; value: string }[]
+  fulfillmentMethod: 'shipment' | 'pickup' | 'appointment' | 'online'
+  fulfillment: string
+  suitableFor: string
+  restrictions: string
+  afterSales: string
+  reviewSnippets: string[]
+}
+
 export interface SceneSpec {
   id: string
   seed: string
@@ -51,6 +64,7 @@ export interface SceneSpec {
   title: string
   salesPitch: string
   productName: string
+  productProfile?: ProductProfile
   category: 'food' | 'drink' | 'wear' | 'live' | 'move' | 'play' | 'learn' | 'beauty' | 'luxury'
   visualKey: 'membership' | 'coffee' | 'course' | 'quiz' | 'cup' | 'coat' | 'storage' | 'concert'
   basePrice: number

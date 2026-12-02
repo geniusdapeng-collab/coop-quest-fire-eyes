@@ -1,8 +1,9 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { createRouter, publicQuery } from './middleware'
-import { createInitialRun, applyIntent, getFinalSummary, suggestionsForScene } from './generative/order-engine'
+import { createInitialRun, applyIntent, getFinalSummary, queueAfterCurrentChapter, suggestionsForScene } from './generative/order-engine'
 import { generateNextScenes, generateRoleReplies } from './generative/director'
+import { normalizeCast } from './generative/role-lines'
 import { findRun, insertRun, updateRun } from './queries/runs'
 import { listModels } from './ai/ai-client'
 import { synthesizeSpeech, voiceStatus, warmSpeech } from './generative/voice'
@@ -19,6 +20,7 @@ const intentSchema = z.object({
 async function requireRun(runId: string) {
   const state = await findRun(runId)
   if (!state) throw new TRPCError({ code: 'NOT_FOUND', message: '副本不存在或已过期，请重新开局。' })
+  state.currentScene = normalizeCast(state.currentScene)
   state.conversation ??= []
   state.suggestions ??= ['就买这个', '为什么推荐这个？', '还有别的吗？', '我想听点夸夸', '今天先逛到这里']
   return state
@@ -59,7 +61,7 @@ export const fireRunRouter = createRouter({
     if (input.type === 'chat' && state.status === 'shopping') {
       const question = input.text?.trim() || '你为什么推荐这个？'
       const sceneId = state.currentScene.id
-      const { replies, suggestions } = await generateRoleReplies(state.currentScene, question, state.conversation.slice(-3))
+      const { replies, suggestions } = await generateRoleReplies({ ...state.currentScene, chapter: state.chapter }, question, state.conversation, state.generation.preferred === 'offline')
       const primary = replies[0]
       const degradedCount = replies.filter((reply) => reply.notice).length
       const notice = degradedCount === 0 ? undefined : degradedCount === replies.length ? replies[0].notice : '一位角色本次使用本地接话，可重试整组回复。'
@@ -90,23 +92,30 @@ export const fireRunRouter = createRouter({
   prefetch: publicQuery.input(z.object({ runId: runIdSchema })).mutation(async ({ input }) => {
     const state = await requireRun(input.runId)
     if (state.status === 'settled') return { state, summary: getFinalSummary(state) }
-    const missing = Math.max(0, 2 - state.queue.length)
-    if (missing > 0) {
-      const recentTitles = state.history.slice(-6).map((item) => item.title)
-      const { scenes, notice } = await generateNextScenes(state.seed, state.chapter + state.queue.length, missing, recentTitles)
-      for (const scene of scenes) {
-        state.queue.push(scene)
-        if (scene.generationMode === 'ai') {
-          state.generation.active = 'ai'
-          state.generation.generatedCount += 1
-        }
-      }
-      state.generation.notice = notice ?? (scenes.some((scene) => scene.generationMode === 'ai') ? 'AI 场景已就绪。' : state.generation.notice)
-      warmSpeech(scenes)
+    if (state.generation.preferred === 'offline') return { state, summary: null }
+    const expectedRevision = state.revision
+    const queue = queueAfterCurrentChapter(state)
+    const missing = Math.max(0, 2 - queue.length)
+    if (!missing && queue.length === state.queue.length) return { state, summary: null }
+
+    const recentTitles = [...state.history.slice(-6).map((item) => item.title), state.currentScene.title, ...queue.map((scene) => scene.title)]
+    const { scenes, notice } = missing
+      ? await generateNextScenes(state.seed, state.chapter + queue.length + 1, missing, recentTitles)
+      : { scenes: [], notice: null }
+    const generatedCount = scenes.filter((scene) => scene.generationMode === 'ai').length
+    const next = {
+      ...state,
+      queue: [...queue, ...scenes],
+      generation: {
+        ...state.generation,
+        active: generatedCount > 0 ? 'ai' as const : state.generation.active,
+        generatedCount: state.generation.generatedCount + generatedCount,
+        notice: notice ?? (generatedCount > 0 ? 'AI 场景已就绪。' : state.generation.notice),
+      },
     }
-    const saved = await updateRun(state, state.revision)
-    if (!saved) return { state: await requireRun(input.runId), summary: null }
-    return { state, summary: null }
+    if (!await updateRun(next, expectedRevision)) return { state: await requireRun(input.runId), summary: null }
+    warmSpeech(scenes)
+    return { state: next, summary: null }
   }),
 
   aiStatus: publicQuery.query(async () => {
