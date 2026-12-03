@@ -349,8 +349,8 @@ export function GenerativeShop({
           {caseInfo && <CaseClue key={caseInfo.caseId} caseInfo={caseInfo} />}
         </>}
       </section>
-      <ProductReviewCloud key={scene.id} scene={scene} />
-      {scene.productProfile && <ProductProfileDetails key={scene.id} profile={scene.productProfile} />}
+      <ProductReviewCloud key={`reviews-${scene.id}`} scene={scene} />
+      {scene.productProfile && <ProductProfileDetails key={`profile-${scene.id}`} profile={scene.productProfile} />}
       {latestForScene && <div className="generative-conversation-dock" aria-live="polite">
         <span>{replyPending ? '两位角色正在组织语言' : latestForScene.notice ? '角色讨论 · 本地接话' : '角色讨论'}</span>
         <p>{latestForScene.answer}</p>
