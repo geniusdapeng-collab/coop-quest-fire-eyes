@@ -1,0 +1,169 @@
+@font-face {
+  font-family: 'ZCOOL KuaiLe';
+  src: url('/fonts/ZCOOLKuaiLe-Regular.woff2') format('woff2');
+  font-display: swap;
+}
+
+:root {
+  --fire-sans: 'Arial Rounded MT Bold', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --fire-display: 'ZCOOL KuaiLe', 'Arial Rounded MT Bold', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+.casebook-app {
+  --game-paper: #f7f4ee;
+  --game-ink: #25203c;
+  --game-mute: #51486a;
+  --game-gold: #ffd875;
+  color: var(--game-ink);
+  background: var(--game-paper);
+  font-family: var(--fire-sans);
+}
+.casebook-app .topbar { padding-inline: clamp(13px, 4vw, 65px); }
+.casebook-app .topbar-brand { gap: 10px; }
+.casebook-app .topbar-brand > strong { font-family: var(--fire-display); font-size: 23px; font-weight: 400; white-space: nowrap; }
+.casebook-app .topbar-actions { gap: 4px; }
+.casebook-app.fire-app .screen h1,
+.casebook-app .screen h2,
+.casebook-dialog h2,
+.casebook-cover h1,
+.casebook-home-card h2 { font-family: var(--fire-display); font-weight: 400; }
+.casebook-app .button, .casebook-app .icon-button { font-family: var(--fire-sans); }
+.casebook-egg-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 40px; padding-inline: 12px; border: 1px solid #ebcf8e; border-radius: 20px;
+  color: #553a12; background: #fff4cf; font-weight: 800; cursor: pointer;
+}
+.casebook-egg-button:hover { background: #ffe9a5; }
+
+.casebook-lobby {
+  min-height: 0; overflow: auto; flex: 1; padding: 24px max(20px, calc((100vw - 1130px) / 2)) 32px;
+}
+.casebook-cover {
+  position: relative; isolation: isolate; display: flex; align-items: flex-end; overflow: hidden;
+  min-height: clamp(330px, 52vh, 520px); padding: clamp(22px, 5vw, 66px);
+  color: #fff8e5; background: #29223c; border-radius: 28px;
+}
+.casebook-cover::after {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg, #211832fa 2%, #231a33df 30%, #261c2c62 64%, #251c3014),
+    linear-gradient(0deg, #251a36a8 0%, transparent 60%);
+}
+.casebook-cover-art {
+  position: absolute; inset: 0; z-index: -2;
+  width: 100%; height: 100%; object-fit: cover; object-position: 54% 43%;
+}
+.casebook-cover-copy { position: relative; width: min(100%, 520px); }
+.casebook-kicker { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 800; }
+.casebook-cover .casebook-kicker { color: #ffe09b; }
+.casebook-cover h1 { margin: 10px 0 5px; font-size: clamp(58px, 9vw, 112px); line-height: 1; }
+.casebook-cover p { margin-block: 0 18px; font-size: clamp(15px, 2vw, 21px); font-weight: 700; }
+.casebook-cover .casebook-start, .casebook-cover .casebook-alt {
+  min-height: 51px; justify-content: space-between; margin: 0 8px 6px 0; gap: 12px; padding: 9px 14px;
+}
+.casebook-cover .casebook-start { color: #302315; background: var(--game-gold); border: 1px solid #ffedaf; }
+.casebook-cover .casebook-start:hover { background: #ffe99e; }
+.casebook-cover .casebook-alt { color: #fff6e7; background: #433951; border: 1px solid #9285a3; }
+.casebook-cover .casebook-start-notice { margin-block: 4px 0; color: #fff3d6; font-size: 13px; }
+
+.casebook-lobby-deck { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; margin-top: 15px; }
+.casebook-home-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; padding: 16px;
+  border: 1px solid #e7deec; border-radius: 17px; background: #fffdf8;
+}
+.casebook-home-card > .button { width: 100%; min-height: 42px; margin-top: auto; color: var(--game-ink); justify-content: flex-start; }
+.casebook-home-card h2 { font-size: 24px; }
+.casebook-home-card p { margin: 0; color: var(--game-mute); font-size: 13px; }
+.casebook-missions > div:first-child { display: flex; align-items: center; gap: 7px; color: #58436a; }
+.casebook-missions .casebook-replay-link { justify-content: flex-start; font-size: 12px; text-align: left; overflow-wrap: anywhere; }
+.casebook-missions progress { width: 100%; height: 9px; accent-color: #7158a4; }
+.casebook-count { color: var(--game-mute); font-size: 12px; }
+.casebook-more { margin-top: 12px; padding: 11px 15px; border: 1px solid #e7deec; border-radius: 14px; background: #fffdf8; }
+.casebook-more summary { padding-block: 4px; cursor: pointer; font-size: 14px; font-weight: 700; }
+.casebook-more > div { display: flex; flex-wrap: wrap; gap: 10px 15px; align-items: center; margin-top: 8px; }
+.casebook-more input { width: 112px; min-height: 42px; padding: 6px 8px; border: 1px solid #c5b9d4; border-radius: 8px; background: white; }
+.casebook-showcase { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 11px; min-width: 0; }
+.casebook-showcase > div:last-child { flex: 1; min-width: 125px; }
+.casebook-showcase strong, .casebook-showcase small { display: block; overflow-wrap: anywhere; }
+.casebook-showcase small { color: #544b61; line-height: 1.45; }
+.casebook-chick-token {
+  isolation: isolate; position: relative; flex: 0 0 auto; display: inline-grid; place-items: center;
+  width: 74px; aspect-ratio: 1; border-radius: 19px; background: radial-gradient(ellipse, #ffe4a6, #fff6da); border: 1px solid #f1d7a0;
+}
+.casebook-chick-token img { object-fit: contain; width: 95%; height: 95%; }
+.casebook-chick-token > span {
+  position: absolute; display: grid; place-items: center; right: -3px; bottom: 3px; width: 28px; height: 28px;
+  border: 2px solid #fffbf2; border-radius: 50%; color: #5b3510; background: #ffd16d;
+}
+.casebook-chick-token[data-accessory='mint'] > span { color: #154e43; background: #a4e8cb; }
+.casebook-dialog {
+  position: fixed; inset: 0; max-height: min(86dvh, 780px); overflow: auto; width: min(560px, calc(100% - 24px)); margin: auto;
+  padding: 17px; border: 1px solid #cbbdce; border-radius: 20px; color: #27203a; background: #fffaf1;
+}
+.casebook-dialog::backdrop { background: #1b1527bd; }
+.casebook-dialog > header { display: flex; align-items: start; justify-content: space-between; gap: 10px; margin-bottom: 9px; }
+.casebook-dialog h2 { font-size: 29px; line-height: 1.2; }
+.casebook-dialog > p { margin: 10px 0; }
+.casebook-dialog > h3 { margin-top: 10px; }
+.casebook-accessories, .casebook-topics, .casebook-dialog-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 11px 0; }
+.casebook-dialog .button { min-height: 42px; padding: 8px 10px; }
+.casebook-topics .button:disabled { opacity: .64; }
+.casebook-card-list { display: grid; gap: 4px; list-style: none; margin: 12px 0 0; padding: 0; }
+.casebook-card-list button { display: flex; width: 100%; justify-content: space-between; }
+.casebook-choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 10px; }
+.casebook-choice { min-width: 0; padding: 9px; border-radius: 11px; background: #f8efdd; }
+.casebook-choice > strong { display: block; }
+.casebook-choice dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 6px; margin-bottom: 0; }
+.casebook-choice dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.casebook-evidence-note { padding: 8px 10px; border-radius: 10px; background: #fff0c3; overflow-wrap: anywhere; }
+.casebook-decoration-preview { display: grid; justify-items: center; gap: 10px; padding: 18px 10px; text-align: center; }
+.casebook-decoration-preview .casebook-chick-token { width: 110px; }
+.casebook-decoration-preview[data-finished='false'] .casebook-chick-token { animation: casebook-preview 2s ease-in-out 4; }
+@keyframes casebook-preview { 50% { transform: translateY(-4px); } }
+.casebook-offer { padding: 0 26px 24px; text-align: center; }
+
+.casebook-app.has-product-image::before, .casebook-app.has-product-image::after { display: none; }
+.casebook-app.immersive .game-layout { background: var(--game-paper); }
+.casebook-app.immersive .control-pane,
+.casebook-app.has-product-image .control-pane { background: var(--game-paper); color: var(--game-ink); }
+.casebook-app.immersive .generative-shop-screen { padding-top: 18px; }
+.casebook-app.immersive .fire-feedback-screen > h1 { color: var(--game-ink); text-shadow: none; }
+.casebook-app.immersive .fire-feedback-screen > .eyebrow { color: #674a83; text-shadow: none; }
+.casebook-app .scene-pane { border: 0; }
+.casebook-app .fire-scene-caption { max-width: calc(100% - 25px); }
+.casebook-app .generative-quick-replies > span { color: #514167; text-shadow: none; }
+.casebook-app .generative-buy-zone { background: #fffaf1; }
+
+@media (max-width: 760px) {
+  .casebook-app.casebook-app .topbar-brand > strong { font-size: 22px; }
+  .casebook-app.immersive .scene-pane { height: clamp(185px, 29svh, 270px); min-height: 185px; }
+  .casebook-lobby { padding: 12px 12px 24px; }
+  .casebook-cover { min-height: 342px; padding: 19px; border-radius: 20px; }
+  .casebook-cover::after { background: linear-gradient(0deg, #201731fc 5%, #261c2fc9 37%, #20183131 100%); }
+  .casebook-cover-art { object-position: 52% 40%; }
+  .casebook-cover-copy { display: flex; flex-direction: column; align-items: flex-start; }
+  .casebook-cover .casebook-start, .casebook-cover .casebook-alt { width: max-content; max-width: 100%; }
+  .casebook-lobby-deck { grid-template-columns: 1fr; }
+}
+@media (max-width: 360px) {
+  .casebook-app.casebook-app .topbar-brand { gap: 7px; }
+  .casebook-app.casebook-app .topbar-brand > strong { font-size: 18px; }
+  .casebook-app .casebook-egg-button { padding-inline: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .casebook-decoration-preview[data-finished='false'] .casebook-chick-token { animation: none; }
+}
+
+.case-wallet {
+  margin: 8px 0;
+  padding: 8px 11px;
+  border: 1px solid #e8d7b3;
+  border-radius: 11px;
+  background: #fffaf1;
+  font-size: 13px;
+}
+.case-wallet summary { min-height: 28px; padding-top: 3px; cursor: pointer; font-weight: 700; }
+.case-wallet > div { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+.case-wallet select { padding: 6px; color: #382c45; background: white; border: 1px solid #b0a3bb; border-radius: 7px; }
+.case-wallet p { grid-column: 1 / -1; margin: 0; }
+.case-wallet-shortfall { padding: 5px 9px; color: #6b3e2e; background: #fff0d6; border-radius: 9px; font-size: 12px; }
+.case-judgment-showcase { margin: 4px 0 12px; }

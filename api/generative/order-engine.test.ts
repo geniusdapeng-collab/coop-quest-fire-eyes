@@ -128,4 +128,16 @@ describe('AI 场景业务校验', () => {
     expect(() => validateBusinessRules(toSceneSpec({ ...valid, productName: '星巴克杯子' }, 'invalid', 1))).toThrow()
     expect(() => validateBusinessRules(toSceneSpec({ ...valid, futureCharges: [{ ...valid.futureCharges[0], dueChapter: 1 }] }, 'invalid', 1))).toThrow()
   })
+
+  it('程序拒绝模型给出不符合当前章节的标价', () => {
+    const first = makeOfflineScene('price-bounds', 1)
+    expect(() => validateBusinessRules({ ...first, basePrice: 500 })).not.toThrow()
+    expect(() => validateBusinessRules({ ...first, basePrice: 501 })).toThrow('chapter budget')
+    expect(() => validateBusinessRules({
+      ...first, basePrice: 29, futureCharges: [{ id: 'expensive', label: '虚构续费', amount: 1500, dueChapter: 2, kind: 'subscription' }],
+    })).toThrow('Order commitment is outside the chapter budget')
+    expect(makeOfflineScene('price-bounds', 1, 'learn')).toMatchObject({ category: 'learn', chapter: 1, generationMode: 'offline' })
+    expect(() => validateBusinessRules({ ...first, chapter: 7, basePrice: 2_999 })).toThrow('chapter budget')
+    expect(() => validateBusinessRules({ ...first, chapter: 16, basePrice: 1_000_001 })).toThrow('chapter budget')
+  })
 })

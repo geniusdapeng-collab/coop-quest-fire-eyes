@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { SceneSpec } from '../../contracts/generative'
+import { quoteScene } from '../../contracts/pricing'
 import { VISUAL_KEYS } from '../../contracts/product-visuals'
 
 export const PRODUCT_PROFILE_PROMPT = `每条场景必须有完整 productProfile。kind 标注实体、服务、数字内容或组合；seller 用虚构商号；included 列 1—3 项标价已含内容，不能混入附加项；specifications 写 2—3 个能直接回答买家追问的商品参数（例：衣服写面料/版型，课程写时长/产出，餐饮写份量/食材）。
@@ -60,6 +61,14 @@ export const AiSceneBatchSchema = z.object({ scenes: z.array(AiSceneSchema).min(
 
 export type AiScene = z.infer<typeof AiSceneSchema>
 
+const AI_PRICE_BANDS = [
+  [3, 20, 500],
+  [6, 500, 3_000],
+  [10, 3_000, 20_000],
+  [15, 20_000, 100_000],
+  [Infinity, 150_000, 1_000_000],
+] as const
+
 export function toSceneSpec(candidate: AiScene, seed: string, chapter: number): SceneSpec {
   return {
     ...candidate,
@@ -71,6 +80,10 @@ export function toSceneSpec(candidate: AiScene, seed: string, chapter: number): 
 }
 
 export function validateBusinessRules(scene: SceneSpec): void {
+  const band = AI_PRICE_BANDS.find(([lastChapter]) => scene.chapter <= lastChapter)
+  if (!band || scene.basePrice < band[1] || scene.basePrice > band[2]) throw new Error('Price is outside the chapter budget')
+  const maxQuote = quoteScene(scene, scene.upsells.map(item => item.id))
+  if (maxQuote.totalCommitment > band[2] * 3) throw new Error('Order commitment is outside the chapter budget')
   const serialized = JSON.stringify(scene)
   const realBrands = ['星巴克', '京东', '淘宝', '拼多多', '爱马仕', '特斯拉', 'Nike', 'Apple']
   for (const brand of realBrands) {
@@ -91,4 +104,6 @@ export function validateBusinessRules(scene: SceneSpec): void {
   for (const charge of scene.futureCharges) {
     if (charge.dueChapter <= scene.chapter) throw new Error('Future charge must be in the future')
   }
+  if (new Set(scene.upsells.map(({ id }) => id)).size !== scene.upsells.length) throw new Error('Upsell IDs must be distinct')
+  if (new Set(scene.futureCharges.map(({ id }) => id)).size !== scene.futureCharges.length) throw new Error('Future charge IDs must be distinct')
 }

@@ -1,6 +1,9 @@
 import type { ProductVisualKey } from './product-visuals'
+import type { CaseInfo } from './casebook'
 
 export type GenerationMode = 'ai' | 'offline'
+export type PlayMode = 'casebook' | 'infinite'
+export type RunPersistence = 'database' | 'local' | 'memory'
 export type InteractionChannel = 'click' | 'text' | 'voice'
 export type IntentType = 'buy' | 'skip' | 'chat' | 'end' | 'resume'
 
@@ -17,6 +20,8 @@ export interface FutureChargeSpec {
   amount: number
   dueChapter: number
   kind: 'subscription' | 'installment'
+  orderId?: string
+  sceneId?: string
 }
 
 export type RoleEmotion = 'happy' | 'stern' | 'sharp' | 'soft' | 'excited' | 'sly' | 'neutral'
@@ -70,6 +75,7 @@ export interface SceneSpec {
   productProfile?: ProductProfile
   category: 'food' | 'drink' | 'wear' | 'live' | 'move' | 'play' | 'learn' | 'beauty' | 'luxury'
   visualKey: ProductVisualKey
+  caseInfo?: CaseInfo
   basePrice: number
   shipping: number
   discount: number
@@ -91,12 +97,34 @@ export interface OrderRecord {
   upsellLabels: string[]
 }
 
+export interface LedgerEntry {
+  id?: string
+  orderId?: string
+  sceneId?: string
+  chargeId?: string
+  chapter: number
+  title: string
+  action: string
+  amount: number
+}
+
+export interface DecisionFeedback {
+  type: 'buy' | 'skip'
+  sceneId: string
+  productName: string
+  amount: number
+  dueCharges: LedgerEntry[]
+  orderId?: string
+}
+
 export interface RunFeedback {
   kind: 'purchase' | 'fixed' | 'reveal' | 'skip' | 'chat' | 'ending' | 'resume'
   title: string
   body: string
   roleId: string
   badge?: string
+  decision?: DecisionFeedback
+  purchasedScene?: SceneSpec
 }
 
 export interface RunState {
@@ -111,14 +139,17 @@ export interface RunState {
   status: 'shopping' | 'settled'
   combo: number
   bestCombo: number
+  playMode?: PlayMode
+  casebook?: { id: string; totalCases: number; completedCases: number; date?: string; replayCaseId?: string }
   currentScene: SceneSpec
   queue: SceneSpec[]
   orders: OrderRecord[]
   futureCharges: FutureChargeSpec[]
-  history: { chapter: number; title: string; action: string; amount: number }[]
+  history: LedgerEntry[]
   conversation: ConversationTurn[]
   suggestions: string[]
   feedback: RunFeedback | null
+  actionReceipts?: Record<string, string>
   generation: {
     preferred: GenerationMode
     active: GenerationMode
@@ -142,6 +173,7 @@ export interface FinalSummary {
 export interface RunResponse {
   state: RunState
   summary: FinalSummary | null
+  persistence?: RunPersistence
 }
 
 export interface RunIntent {
@@ -150,4 +182,6 @@ export interface RunIntent {
   channel: InteractionChannel
   text?: string
   upsellIds?: string[]
+  sceneId?: string
+  actionId?: string
 }

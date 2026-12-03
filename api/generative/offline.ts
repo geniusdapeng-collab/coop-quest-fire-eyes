@@ -93,9 +93,10 @@ function upsellsFor(basePrice: number, randomValue: () => number): UpsellSpec[] 
   ]
 }
 
-export function makeOfflineScene(seed: string, chapter: number): SceneSpec {
+export function makeOfflineScene(seed: string, chapter: number, category?: SceneSpec['category']): SceneSpec {
   const rng = random(hash(`${seed}:${chapter}`))
-  const template = TEMPLATES[Math.floor(rng() * TEMPLATES.length)]
+  const defaultTemplate = TEMPLATES[Math.floor(rng() * TEMPLATES.length)]
+  const template = (category && TEMPLATES.find(item => item.category === category)) || defaultTemplate
   const adjective = ADJECTIVES[Math.floor(rng() * ADJECTIVES.length)]
   const baseName = template.names[Math.floor(rng() * template.names.length)]
   const productName = `${adjective}${baseName}`
