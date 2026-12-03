@@ -11,6 +11,9 @@ if (output) await mkdir(output, { recursive: true })
 
 function watch(page, errors) {
   page.on('pageerror', error => errors.push(error.message))
+  page.on('console', message => {
+    if (message.type() === 'error' && message.text().includes('Encountered two children with the same key')) errors.push(message.text())
+  })
   page.on('response', response => {
     const url = new URL(response.url())
     if (url.origin === new URL(base).origin && response.status() >= 400) errors.push(`${response.status()} ${url.pathname}`)
@@ -35,6 +38,7 @@ async function loadShop(page) {
   const stage = page.locator('.scene-pane')
   assert.equal(await stage.locator('img,canvas,.chick-companion').count(), 0)
   assert.match(await stage.evaluate(el => getComputedStyle(el).backgroundImage), /\/products\//)
+  assert.equal(await page.getByRole('region', { name: '买家怎么说' }).count(), 1)
 }
 
 async function openEvidence(page) {
@@ -80,11 +84,18 @@ async function runStarter(mobile) {
     const firstProduct = await page.locator('.case-price-card h1').textContent()
     assert.ok(firstProduct?.includes('热可可'))
     await shot(page, `${name}-shop`)
+    const originalBackdrop = await page.locator('.scene-pane').evaluate(el => getComputedStyle(el).backgroundImage)
+    const reviews = page.getByRole('region', { name: '买家怎么说' })
+    await reviews.getByRole('button', { name: '下一组评价' }).click()
+    await page.waitForFunction(() => document.querySelector('.product-reviews-slider').scrollLeft > 0)
     await openEvidence(page)
+    assert.equal(await reviews.count(), 1)
+    assert.match(await page.locator('.generative-product-profile').textContent(), /雪顶热可可一杯/)
     await decision(page, /确认下单.*19/).click()
     await page.locator('.case-feedback-screen').waitFor()
     assert.equal(Object.keys((await profile(page)).discoveries).length, 1)
     assert.equal(await page.locator('.scene-pane').locator('img,canvas,.chick-companion').count(), 0)
+    assert.equal(await page.locator('.scene-pane').evaluate(el => getComputedStyle(el).backgroundImage), originalBackdrop)
     assert.match(await page.locator('.case-feedback-screen h1').evaluate(el => getComputedStyle(el).fontFamily), /ZCOOL KuaiLe/)
     await shot(page, `${name}-feedback`)
 
@@ -96,6 +107,7 @@ async function runStarter(mobile) {
     await openEvidence(page)
     const addon = page.getByRole('checkbox')
     await addon.check()
+    assert.equal(await reviews.count(), 1)
     assert.match(await decision(page, /确认下单/).textContent(), /含 一对一语音点评.*58/)
     assert.match(await page.locator('.case-add-on-options').textContent(), /19.*58/)
     await decision(page, /放回/).click()
