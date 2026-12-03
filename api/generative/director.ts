@@ -72,7 +72,7 @@ export function createDirector() {
           prompt: `为中文消费养成游戏《小鸡下蛋之火眼金睛》生成第 ${state.chapter} 章的模拟商城场景。
 目标：让用户觉得丝滑、心动、值得买，不要教育玩家，不要提前揭穿陷阱。
 只生成虚构商品和营销剧本，不涉及真实品牌、真实商户、真实金融产品、医疗、政治、成人内容。
-章节价格曲线：1-3 章 20-500 元；4-6 章 500-3000 元；7-10 章 3000-20000 元；11-15 章 20000-100000 元；16 章后可到 100 万元。
+章节价格曲线：1-3 章 20-500 元；4-6 章 500-3000 元；7-10 章 3000-20000 元；11-15 章 20000-100000 元；16 章后可到 100 万元。含全部加购和后续付款的总承诺不能超过该章标价上限的 3 倍。
 当前章节：${state.chapter}。
 必须给出具体商品、具体生活想象、行动按钮文案、1-2 个附加项和 1-2 位角色短台词。
 futureCharges 可以是会员月费或后续分期，但必须注明 label、amount、dueChapter、kind；不需要就返回空数组。
@@ -95,7 +95,7 @@ ${PRODUCT_PROFILE_PROMPT}
         validateBusinessRules(scene)
         return { scene, error: null }
       } catch {
-        return { scene: makeOfflineScene(state.seed, state.chapter), error: '生成结果未通过业务校验，已换用本地场景。' }
+        return { scene: makeOfflineScene(state.seed, state.chapter, state.candidate.category), error: '生成结果未通过业务校验，已换用同类本地场景。' }
       }
     })
     .addNode('cast', (state) => {
@@ -131,7 +131,7 @@ const batchDirector = new StateGraph(BatchState)
         prompt: `为中文消费养成游戏《小鸡下蛋之火眼金睛》连续生成 ${state.count} 个模拟商城场景，从第 ${state.startChapter} 章开始。
 目标：先让玩家丝滑心动地买，不提前教育、不提前揭穿陷阱；后续账单由程序计算。
 必须输出 ${state.count} 个不同的虚构商品与营销剧本，商品、生活想象、角色短台词都要有明显差异，不能复读模板。
-章节价格曲线：1-3 章 20-500 元；4-6 章 500-3000 元；7-10 章 3000-20000 元；11-15 章 20000-100000 元；16 章后可到 100 万元。
+章节价格曲线：1-3 章 20-500 元；4-6 章 500-3000 元；7-10 章 3000-20000 元；11-15 章 20000-100000 元；16 章后可到 100 万元。含全部加购和后续付款的总承诺不能超过该章标价上限的 3 倍。
 必须给出具体商品、具体生活想象、行动按钮、1-2 个附加项和 1-2 位角色短台词。
 futureCharges 可以是会员月费或后续分期，不需要就返回空数组；dueChapter 必须晚于对应章节。
 ${CAST_PROMPT}
@@ -157,7 +157,7 @@ ${PRODUCT_PROFILE_PROMPT}
           validateBusinessRules(scene)
           return scene
         } catch {
-          return makeOfflineScene(state.seed, chapter)
+          return makeOfflineScene(state.seed, chapter, candidate.category)
         }
       }
       return makeOfflineScene(state.seed, chapter)

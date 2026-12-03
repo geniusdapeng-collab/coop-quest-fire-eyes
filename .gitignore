@@ -33,6 +33,7 @@ __pycache__/
 
 # Local build cleanup history
 .game-build-files.json
+.fire-runs/
 
 # Optional offline model weights, downloaded separately
 models/

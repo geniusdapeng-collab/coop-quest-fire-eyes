@@ -1,7 +1,7 @@
 {
   "name": "coop-quest-fire-eyes",
   "private": true,
-  "version": "0.3.6",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,6 +15,7 @@
     "verify:audio": "node scripts/browser-audio.mjs",
     "verify:fire": "node scripts/browser-fire-eyes.mjs",
     "verify:generative": "node scripts/browser-generative.mjs",
+    "verify:casebook": "node scripts/browser-casebook.mjs",
     "postinstall": "node scripts/ensure-audio-deps.mjs",
     "audio:manifest": "node scripts/export-audio-manifest.mjs",
     "audio:generate": "python3 scripts/generate-audio-assets.py",

@@ -1,19 +1,24 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, BadgeCheck, ChevronRight, ClipboardList, Eye, History, Mic, Pause, Play, RotateCcw, Send, ShieldCheck, ShoppingBag, Sparkles, Square, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { ArrowLeft, ChevronRight, ClipboardList, Eye, History, Mic, Pause, Play, ReceiptText, RotateCcw, Send, ShieldCheck, ShoppingBag, Sparkles, Square, Tag, X } from 'lucide-react'
 import type { ConversationTurn, FinalSummary, GenerationMode, IntentType, InteractionChannel, ProductProfile, RoleReply, RunState, SceneSpec, UpsellSpec } from '@contracts/generative'
 import { getPersona } from '@contracts/personas'
+import { quoteScene } from '@contracts/pricing'
 import { useSpeakLines } from '@/generative/use-offline-speech'
 import { intentForQuickReply } from '@/generative/intent'
 import { ProductReviewCloud } from './ProductReviewCloud'
+import './case-decisions.css'
 
 export function money(value: number): string {
   return value.toLocaleString('zh-CN', { minimumFractionDigits: value % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })
 }
 
 export function yearsText(value: number): string {
-  const years = Math.floor(value)
-  const months = Math.round((value - years) * 12)
-  if (years <= 0) return `${Math.max(1, months)} 个月`
+  if (value === 0) return '0 个月'
+  const totalMonths = Math.round(value * 12)
+  if (totalMonths === 0) return '不到 1 个月'
+  const years = Math.floor(totalMonths / 12)
+  const months = totalMonths % 12
+  if (years === 0) return `${months} 个月`
   return months ? `${years} 年 ${months} 个月` : `${years} 年`
 }
 
@@ -32,8 +37,10 @@ function TypewriterText({ text }: { text: string }) {
   return <><span className="sr-only">{text}</span><span aria-hidden="true">{text.slice(0, count)}{count < text.length && <i className="type-cursor" />}</span></>
 }
 
-function QuickReplies({ suggestions, onIntent, busy, label = 'AI 快捷回复' }: { suggestions: string[]; onIntent: (type: IntentType, channel: InteractionChannel, text?: string) => void; busy: boolean; label?: string }) {
-  return <div className="generative-quick-replies"><span>{label}</span><div>{suggestions.map((suggestion) => <button key={suggestion} disabled={busy} onClick={() => onIntent(intentForQuickReply(suggestion), 'text', suggestion)}>{suggestion}</button>)}</div></div>
+function QuickReplies({ suggestions, onIntent, busy, label = '快捷提问', questionsOnly = false }: { suggestions: string[]; onIntent: (type: IntentType, channel: InteractionChannel, text?: string) => void; busy: boolean; label?: string; questionsOnly?: boolean }) {
+  const options = suggestions.map((text) => ({ text, intent: intentForQuickReply(text) })).filter(({ intent }) => !questionsOnly || intent === 'chat')
+  if (!options.length) return null
+  return <div className="generative-quick-replies"><span>{label}</span><div>{options.map(({ text, intent }) => <button key={text} disabled={busy} onClick={() => onIntent(intent, 'text', text)}>{text}</button>)}</div></div>
 }
 
 function RoleDirectorPanel({ scene, latest, generation }: { scene: SceneSpec; latest?: ConversationTurn; generation: RunState['generation'] }) {
@@ -132,7 +139,7 @@ export function RoleConversationModal({ scene, turn, suggestions, busy, onClose,
         {pending ? <p className="role-reply-pending"><i className="role-thinking-dot" aria-hidden="true" />正在组织两位角色的回复…</p> : replies.map((reply) => <RoleReplyCard key={reply.roleId} reply={reply} />)}
       </div>
       {turn?.notice && !pending && <button className="button ghost role-conversation-retry" disabled={busy} onClick={() => onIntent('chat', 'text', turn.question)}>重试整组 AI 回复</button>}
-      <QuickReplies suggestions={suggestions} onIntent={onIntent} busy={busy} label="继续追问 · 随商品变化" />
+      <QuickReplies suggestions={suggestions} onIntent={onIntent} busy={busy} questionsOnly={Boolean(scene.caseInfo)} label="继续追问" />
       <div className="role-conversation-composer">
         <input value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); submit() } }} placeholder="继续问，或点名“老丈人”“闺蜜”" aria-label="继续和角色说话" />
         <button className="icon-button" aria-label="在角色对话中发送" title="发送给两位角色" disabled={busy || !text.trim()} onClick={submit}><Send size={18} /></button>
@@ -160,8 +167,38 @@ function CastBubble({ roleId, line }: { roleId: string; line: import('@contracts
   return <div className={`generative-cast ${roleId === 'friend' || roleId === 'chicken' ? 'friend' : ''}`}><span>{persona.name.slice(0, 1)}</span><div><strong>{persona.name}<em className="generative-emotion">{line.emotion ?? 'neutral'}</em></strong><p><TypewriterText text={line.line} /></p></div></div>
 }
 
-function UpsellChip({ item, checked, onChange }: { item: UpsellSpec; checked: boolean; onChange: (checked: boolean) => void }) {
-  return <label className={`generative-upsell ${checked ? 'checked' : ''}`}><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span><strong>{item.label}</strong><small>{checked ? '升级一起安排' : '点一下再加一层快乐'}</small></span></label>
+function UpsellChip({ item, checked, disabled, onChange }: { item: UpsellSpec; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
+  return <label className={`generative-upsell case-upsell ${checked ? 'checked' : ''}`}>
+    <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+    <span><strong>{item.label}</strong><small>{checked ? '已选，计入本次付款' : '可选，未加入订单'}</small></span>
+    <strong className="case-upsell-amount">+ ¥{money(item.price)}</strong>
+  </label>
+}
+
+function PriceFigures({ now, future, total }: { now: number; future: number; total: number }) {
+  return <dl className="case-price-figures" aria-label="模拟订单金额" aria-live="polite">
+    <div><dt>现在付</dt><dd>¥{money(now)}</dd></div>
+    <div><dt>以后付</dt><dd>¥{money(future)}</dd></div>
+    <div><dt>合计</dt><dd>¥{money(total)}</dd></div>
+  </dl>
+}
+
+function CaseClue({ caseInfo }: { caseInfo: NonNullable<SceneSpec['caseInfo']> }) {
+  const [answer, setAnswer] = useState<string>()
+  const correct = answer === caseInfo.clue.correctOptionId
+  return <div className="case-clue">
+    <fieldset>
+      <legend>{caseInfo.clue.question}</legend>
+      {caseInfo.clue.options.map((option) => <button
+        className="button secondary"
+        type="button"
+        key={option.id}
+        aria-pressed={answer === option.id}
+        onClick={() => setAnswer(option.id)}
+      >{option.label}</button>)}
+    </fieldset>
+    {answer && <p role="status">{correct ? '核对上了。可以按你的想法继续选。' : '再对照一下价签上的数字，再选一次。'}</p>}
+  </div>
 }
 
 function ProductProfileDetails({ profile }: { profile: ProductProfile }) {
@@ -192,6 +229,12 @@ export function GenerativeShop({
   conversation,
   suggestions,
   generation,
+  progress,
+  showcaseLabel,
+  evidenceSeen,
+  onEvidence,
+  wallet,
+  onReserveChange,
 }: {
   scene: SceneSpec
   selected: string[]
@@ -205,8 +248,24 @@ export function GenerativeShop({
   conversation: ConversationTurn[]
   suggestions: string[]
   generation: RunState['generation']
+  progress?: { current: number; total: number; label?: string }
+  showcaseLabel?: string
+  evidenceSeen?: boolean
+  onEvidence?: (scene: SceneSpec) => void
+  wallet?: { cash: number; reserve: number; outstanding: number }
+  onReserveChange?: (amount: number) => void
 }) {
   const [text, setText] = useState('')
+  const [openEvidenceId, setOpenEvidenceId] = useState<string>()
+  const evidenceId = useId()
+  const evidenceRef = useRef<HTMLElement>(null)
+  const evidenceButton = useRef<HTMLButtonElement>(null)
+  const lastEvidenceId = useRef<string>(undefined)
+  const evidenceOpen = openEvidenceId === scene.id
+  const quote = quoteScene(scene, selected)
+  const caseInfo = scene.caseInfo
+  const remaining = wallet ? Math.max(0, wallet.cash - wallet.outstanding - quote.totalCommitment) : 0
+  const reserveGap = wallet ? Math.max(0, wallet.reserve - remaining) : 0
   const latest = conversation.at(-1)
   const latestForScene = latest?.chapter === scene.chapter ? latest : undefined
   const replyPending = latestForScene?.answer === '正在组织语言…'
@@ -214,69 +273,218 @@ export function GenerativeShop({
     ? []
     : latestForScene
       ? latestForScene.replies?.map((reply) => ({ roleId: reply.roleId, line: reply.text, emotion: reply.emotion })) ?? [{ roleId: latestForScene.roleId, line: latestForScene.answer }]
-      : scene.cast
+      : caseInfo ? [] : scene.cast
   useSpeakLines(latestForScene?.checkoutQuote ? [{ roleId: 'bill', line: latestForScene.checkoutQuote }, ...speechLines] : speechLines)
-  const submit = () => {
+
+  useEffect(() => {
+    if (!evidenceOpen) return
+    evidenceRef.current?.focus({ preventScroll: true })
+    evidenceRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [evidenceOpen])
+
+  function toggleEvidence() {
+    setOpenEvidenceId(evidenceOpen ? undefined : scene.id)
+    if (evidenceOpen || evidenceSeen || lastEvidenceId.current === scene.id) return
+    lastEvidenceId.current = scene.id
+    onEvidence?.(scene)
+  }
+
+  function closeEvidence() {
+    setOpenEvidenceId(undefined)
+    evidenceButton.current?.focus()
+  }
+
+  function submit() {
     const value = text.trim()
     if (!value || busy) return
     onIntent('chat', 'text', value)
     setText('')
   }
-  return <><div className="screen generative-shop-screen">
-    <div className="fire-simulation-bar"><Eye size={15} /><span>第 {scene.chapter} 章 · 黄鼠狼模拟商城</span><strong>{generationMode === 'ai' ? 'AI 场景' : '本地场景'} · 不会真实扣款</strong></div>
-    <div className="generative-scene-heading"><span>{scene.salesPitch}</span><h1>{scene.title}</h1><p>{scene.emotionalReward}。</p></div>
-    <div className="generative-price-card">
-      <span className="fire-live-tag">本章心动款</span>
-      <h2>{scene.productName}</h2>
-      <div className="generative-price"><small>¥</small><strong>{money(scene.basePrice)}</strong><span>{scene.shipping ? `另加 ${scene.shipping} 元运费` : scene.productProfile?.fulfillmentMethod === 'shipment' ? '包邮' : '无需运费'}</span></div>
-      {scene.discount > 0 && <span className="generative-discount">下单再减 {scene.discount} 元</span>}
+
+  return <>
+    <div className="screen generative-shop-screen case-shop-screen" data-generation-mode={generationMode}>
+      <div className="fire-simulation-bar case-session-heading">
+        <span>{progress ? (progress.label ?? `第 ${progress.current} / ${progress.total} 关`) : `无限逛 · 第 ${scene.chapter} 章`}</span>
+        {showcaseLabel && <span>{showcaseLabel}</span>}
+        <small>不会真实扣款</small>
+      </div>
+      <div className="generative-price-card case-price-card">
+        {caseInfo && <span className="case-scenario-name">{caseInfo.title}</span>}
+        <h1>{scene.productName}</h1>
+        <p>{caseInfo?.objective ?? scene.salesPitch}</p>
+        <PriceFigures now={quote.payable} future={quote.futureTotal} total={quote.totalCommitment} />
+        {quote.futureCharges.length > 0 && <p className="case-order-terms">确认即同意 {quote.futureCharges.length} 笔后续付款。</p>}
+      </div>
+      {scene.upsells.length > 0 && <section className="case-extras" aria-label="可选加购">
+        <h2>可选加购</h2>
+        {caseInfo?.topic === 'upsell' && <p className="case-add-on-options">只买基础版 <strong>¥{money(quote.basePayable)}</strong> · 加上全部可选项 <strong>¥{money(quoteScene(scene, scene.upsells.map(item => item.id)).payable)}</strong></p>}
+        <div className="generative-upsells">{scene.upsells.map((item) => <UpsellChip key={item.id} item={item} checked={selected.includes(item.id)} disabled={busy} onChange={(checked) => onSelect(checked ? [...selected, item.id] : selected.filter((id) => id !== item.id))} />)}</div>
+      </section>}
+      {wallet && <details className="case-wallet">
+        <summary>模拟钱袋 ¥{money(wallet.cash)}{wallet.reserve > 0 ? ` · 愿望预留 ¥${money(wallet.reserve)}` : ''}</summary>
+        <div>
+          <label htmlFor={`${evidenceId}-reserve`}>想留给愿望的金额</label>
+          <select id={`${evidenceId}-reserve`} value={wallet.reserve} onChange={event => onReserveChange?.(Number(event.target.value))}>
+            <option value={0}>暂不预留</option><option value={20}>¥20</option><option value={40}>¥40</option><option value={60}>¥60</option>
+          </select>
+          <p>扣除已有承诺和本单，预计还剩 ¥{money(remaining)}。</p>
+          {wallet.outstanding > 0 && <p>之前订单还有 ¥{money(wallet.outstanding)} 待付。</p>}
+        </div>
+      </details>}
+      {reserveGap > 0 && <p className="case-wallet-shortfall" role="status">若按当前方案下单，离愿望还差 ¥{money(reserveGap)}。你可以改选加购或放回。</p>}
+      <section className="case-evidence" id={evidenceId} ref={evidenceRef} hidden={!evidenceOpen} tabIndex={-1} aria-label="价签与订单条款">
+        {evidenceOpen && <>
+          <header><h2><Tag size={18} aria-hidden="true" />价签明细</h2><button type="button" className="icon-button" aria-label="收起价签" onClick={closeEvidence}><X size={19} aria-hidden="true" /></button></header>
+          <dl className="case-line-items">
+            <div><dt>商品标价</dt><dd>¥{money(scene.basePrice)}</dd></div>
+            {scene.shipping > 0 && <div><dt>运费</dt><dd>+ ¥{money(scene.shipping)}</dd></div>}
+            {scene.discount > 0 && <div><dt>优惠</dt><dd>− ¥{money(scene.discount)}</dd></div>}
+            {quote.selectedUpsells.map((item) => <div key={item.id}><dt>{item.label}</dt><dd>+ ¥{money(item.price)}</dd></div>)}
+          </dl>
+          {quote.futureCharges.length > 0 && <div className="case-charge-schedule">
+            <h3>后续付款日期</h3>
+            <ul>{quote.futureCharges.map((charge) => <li key={charge.id}><span>第 {charge.dueChapter} 章 · {charge.label}</span><strong>¥{money(charge.amount)}</strong></li>)}</ul>
+          </div>}
+          {caseInfo && <div className="case-specific-evidence"><strong>{caseInfo.evidence.label}</strong><p>{caseInfo.evidence.text}</p></div>}
+          {caseInfo && <CaseClue key={caseInfo.caseId} caseInfo={caseInfo} />}
+        </>}
+      </section>
+      <ProductReviewCloud key={scene.id} scene={scene} />
+      {scene.productProfile && <ProductProfileDetails key={scene.id} profile={scene.productProfile} />}
+      {latestForScene && <div className="generative-conversation-dock" aria-live="polite">
+        <span>{replyPending ? '两位角色正在组织语言' : latestForScene.notice ? '角色讨论 · 本地接话' : '角色讨论'}</span>
+        <p>{latestForScene.answer}</p>
+        <div className="generative-conversation-actions"><button className="button ghost" disabled={replyPending} onClick={onOpenConversation}>展开角色对话</button></div>
+      </div>}
+      <details className="case-role-panel" open={caseInfo ? undefined : true}>
+        <summary><Eye size={17} aria-hidden="true" />问问两位角色<ChevronRight size={16} aria-hidden="true" /></summary>
+        {scene.cast.length > 0 && <div className="generative-cast-list">{scene.cast.map((line, index) => <CastBubble key={`${line.roleId}-${index}`} roleId={line.roleId} line={line} />)}</div>}
+        <QuickReplies suggestions={suggestions} onIntent={onIntent} busy={busy} questionsOnly />
+        <div className="generative-command-bar">
+          <input value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') submit() }} placeholder="问问商品或订单条款" aria-label="和商家说话" />
+          <button className="icon-button" title="发送给两位角色" aria-label="发送文字" disabled={busy || !text.trim()} onClick={submit}><Send size={18} aria-hidden="true" /></button>
+          <button className={`icon-button generative-mic ${listening ? 'listening' : ''}`} title={listening ? '停止并识别' : '点按说话'} aria-label={listening ? '停止并识别' : '语音输入'} onClick={onVoice}>{listening ? <Square size={17} aria-hidden="true" /> : <Mic size={19} aria-hidden="true" />}</button>
+        </div>
+        <span className="generative-command-hint">{listening ? '正在听你说话…' : '文字提问会打开角色讨论。'}</span>
+        <RoleDirectorPanel scene={scene} latest={latestForScene} generation={generation} />
+      </details>
+      <div className="generative-secondary-actions"><button type="button" className="button ghost" disabled={busy} onClick={() => onIntent('end', 'click')}><History size={16} aria-hidden="true" />查看本局账单</button></div>
     </div>
-    <ProductReviewCloud key={scene.id} scene={scene} />
-    {scene.productProfile && <ProductProfileDetails key={scene.id} profile={scene.productProfile} />}
-    <div className="generative-upsells">{scene.upsells.map((item) => <UpsellChip key={item.id} item={item} checked={selected.includes(item.id)} onChange={(checked) => onSelect(checked ? [...selected, item.id] : selected.filter((id) => id !== item.id))} />)}</div>
-    <div className="generative-cast-list">{scene.cast.map((line, index) => <CastBubble key={`${line.roleId}-${index}`} roleId={line.roleId} line={line} />)}</div>
-    {latestForScene && <div className="generative-conversation-dock" aria-live="polite"><span>{replyPending ? '两位角色正在组织语言' : latestForScene.notice ? '角色讨论 · 部分降级' : `AI 角色讨论 · ${latestForScene.replies?.length ?? 1} 位角色`}</span><p><TypewriterText text={latestForScene.answer} /></p><div className="generative-conversation-actions"><button className="button ghost" disabled={replyPending} onClick={onOpenConversation}>展开角色对话</button>{latestForScene.notice && !replyPending && <button className="button ghost" disabled={busy} onClick={() => onIntent('chat', 'text', latestForScene.question)}>重试整组回复</button>}</div></div>}
-    <QuickReplies suggestions={suggestions} onIntent={onIntent} busy={busy} />
-    <RoleDirectorPanel scene={scene} latest={latestForScene} generation={generation} />
-    <div className="generative-secondary-actions"><button className="button ghost" disabled={busy} onClick={() => onIntent('skip', 'click')}><RotateCcw size={16} />换一批</button><button className="button ghost" disabled={busy} onClick={() => onIntent('end', 'click')}><History size={16} />今天先逛到这里</button></div>
-    <div className="generative-command-bar">
-      <input value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') submit() }} placeholder="问问这件商品，两位角色一起回答" aria-label="和商家说话" />
-      <button className="icon-button" title="发送给两位角色" aria-label="发送文字" disabled={busy || !text.trim()} onClick={submit}><Send size={18} /></button>
-      <button className={`icon-button generative-mic ${listening ? 'listening' : ''}`} title={listening ? '停止并识别' : '按住说话'} aria-label={listening ? '停止并识别' : '语音输入'} onClick={onVoice}>{listening ? <Square size={17} /> : <Mic size={19} />}</button>
-    </div>
-    <span className="generative-command-hint">{listening ? '正在听你说“买”…' : '发送文字会弹出双角色讨论，不会自动下单。'}</span>
-  </div>
-  <footer className="generative-buy-zone" aria-label="商品下单">
-    <button className="button primary generative-buy-button" disabled={busy} onClick={() => onIntent('buy', 'click')}><ShoppingBag size={20} aria-hidden="true" /><span>{busy ? '正在处理…' : scene.ctaLabel}</span><ChevronRight size={20} aria-hidden="true" /></button>
-  </footer></>
+    <footer className="generative-buy-zone case-decision-dock" aria-label="本关决定">
+      <button type="button" className="button secondary" ref={evidenceButton} aria-expanded={evidenceOpen} aria-controls={evidenceId} onClick={toggleEvidence}><Tag size={16} aria-hidden="true" />翻价签</button>
+      <button type="button" className="button secondary" disabled={busy} onClick={() => onIntent('skip', 'click')}><ArrowLeft size={16} aria-hidden="true" />放回</button>
+      <button type="button" className="button primary generative-buy-button" disabled={busy} onClick={() => onIntent('buy', 'click')}>
+        <ShoppingBag size={17} aria-hidden="true" />
+        <span>{busy ? '处理中…' : '确认下单'}{!busy && quote.selectedUpsells.length > 0 && <small className="case-buy-extras">含 {quote.selectedUpsells.map(item => item.label).join('、')}</small>}</span>
+        {!busy && <strong>¥{money(quote.payable)}</strong>}
+      </button>
+    </footer>
+  </>
 }
 
-export function GenerativeFeedback({ state, onContinue }: { state: RunState; onContinue: () => void }) {
+export function GenerativeFeedback({ state, onContinue, onSettle, showcaseLabel, judgments, onShowcase }: {
+  state: RunState
+  onContinue: () => void
+  onSettle?: () => void
+  showcaseLabel?: string
+  judgments?: number
+  onShowcase?: () => void
+}) {
   const feedback = state.feedback
-  useSpeakLines(feedback ? [{ roleId: feedback.roleId, line: feedback.body, emotion: feedback.kind === 'reveal' ? 'sharp' : feedback.kind === 'purchase' ? 'excited' : 'soft' }] : [])
+  const decision = feedback?.decision
+  const purchased = feedback?.kind === 'purchase'
+  useSpeakLines(feedback ? [{ roleId: feedback.roleId, line: feedback.body, emotion: purchased ? 'excited' : 'soft' }] : [])
   if (!feedback) return null
+
   const persona = getPersona(feedback.roleId)
-  return <div className="screen fire-feedback-screen purchase">
-    <div className="fire-feedback-burst" aria-hidden="true">{Array.from({ length: 10 }, (_, index) => <span key={index} />)}</div>
-    <span className="fire-feedback-icon"><ShoppingBag size={30} /></span>
-    <span className="eyebrow">{feedback.kind === 'chat' ? '角色回应' : feedback.kind === 'skip' ? '下一关已经准备好' : '快乐先到账 · 订单后生成'}</span>
+  const currentOrder = purchased && !decision ? state.orders.at(-1) : undefined
+  const productName = decision?.productName ?? currentOrder?.productName
+  const amount = decision?.amount ?? currentOrder?.amount ?? 0
+  const dueCharges = decision?.dueCharges ?? []
+  const newCharges = decision?.orderId ? state.futureCharges.filter((charge) => charge.orderId === decision.orderId) : []
+  const newChargesTotal = newCharges.reduce((sum, charge) => sum + charge.amount, 0)
+  return <div className={`screen fire-feedback-screen case-feedback-screen ${purchased ? 'purchase' : 'put-back'}`}>
+    {purchased && <div className="fire-feedback-burst" aria-hidden="true">{Array.from({ length: 10 }, (_, index) => <span key={index} />)}</div>}
+    <span className="fire-feedback-icon">{purchased ? <ShoppingBag size={28} aria-hidden="true" /> : <ArrowLeft size={28} aria-hidden="true" />}</span>
+    <span className="eyebrow">{purchased ? '本单已确认' : '商品已放回'}</span>
     <h1>{feedback.title}</h1>
-    <div className="generative-feedback-role"><span>{persona.name.slice(0, 1)}</span><strong>{persona.name}</strong><p><TypewriterText text={feedback.body} /></p></div>
-    {feedback.badge && <div className="fire-immune-card"><BadgeCheck size={24} /><span>爽感继续</span><strong>{feedback.badge}</strong></div>}
-    <div className="generative-feedback-stats"><span>本章</span><strong>第 {state.chapter - 1} 章已完成</strong><span>当前快乐连击</span><strong>× {state.combo}</strong></div>
-    <button className="button primary large full" onClick={onContinue}>继续买买买<ChevronRight size={19} /></button>
+    <section className="case-receipt" aria-label="本关回执">
+      <div>
+        <span>{productName ?? '本关商品'}</span>
+        {purchased ? <strong>本单实付 ¥{money(amount)}</strong> : <strong>本单未下单</strong>}
+      </div>
+      {newCharges.length > 0 && <p>这笔订单还有 {newCharges.length} 笔待付，共 ¥{money(newChargesTotal)}。</p>}
+      {dueCharges.length > 0 && <div className="case-receipt-dues">
+        <h2>之前订单的到期扣款</h2>
+        <ul>{dueCharges.map((charge, index) => <li key={charge.id ?? index}><span>第 {charge.chapter} 章 · {charge.title} · {charge.action}</span><strong>¥{money(Math.abs(charge.amount))}</strong></li>)}</ul>
+      </div>}
+      {showcaseLabel && <small>{showcaseLabel}</small>}
+    </section>
+    <p className="case-feedback-line"><strong>{persona.name}</strong> {feedback.body}</p>
+    {!!judgments && <button type="button" className="button ghost case-judgment-showcase" onClick={onShowcase}>
+      <Sparkles size={17} aria-hidden="true" />{Math.min(judgments, 3)}/3 次核对 · {showcaseLabel ?? '打开图鉴'}
+    </button>}
+    <div className="case-page-actions">
+      {onSettle && <button type="button" className="button primary large full" onClick={onSettle}><ReceiptText size={18} aria-hidden="true" />查看小结</button>}
+      <button type="button" className={`button ${onSettle ? 'secondary' : 'primary'} large full`} onClick={onContinue}>
+        {onSettle ? '继续自由逛' : state.casebook && state.casebook.completedCases < state.casebook.totalCases ? '下一张价签' : '继续逛'}<ChevronRight size={19} aria-hidden="true" />
+      </button>
+    </div>
   </div>
 }
 
-export function GenerativeSettlement({ state, summary, onResume, onRestart }: { state: RunState; summary: FinalSummary; onResume: () => void; onRestart: () => void }) {
-  return <div className="screen generative-settlement-screen">
-    <span className="eyebrow">终局 Surprise · 每一笔都有出处</span>
-    <div className="generative-surprise"><span>这次一共承诺了</span><strong>¥{money(summary.totalCommitment)}</strong><p>按你设定的月薪，相当于</p><h1>{yearsText(summary.grossYears)}<small>的全部工资</small></h1></div>
-    <div className="generative-surprise-detail"><span>不含未建模利息，只按游戏设定粗算。若按每月 35% 可支配收入，约为 <strong>{yearsText(summary.disposableYears)}</strong>。</span></div>
-    <div className="generative-ledger-grid"><div><span>已支付</span><strong>{money(summary.paid)} 元</strong></div><div><span>未来承诺</span><strong>{money(summary.outstanding)} 元</strong></div><div><span>信用使用</span><strong>{money(summary.creditUsed)} 元</strong></div><div><span>快乐连击</span><strong>× {summary.bestCombo}</strong></div></div>
-    <div className="generative-surprise-quote">“你买的不是这一屋子东西，是以后那些发薪日。别慌，都是模拟的。现在要不要回去看看第一笔是怎么开始的？”</div>
-    <details className="generative-history" open><summary><History size={17} />逐笔追回这段消费旅程</summary><div>{state.history.slice(-14).map((item, index) => <p key={`${item.chapter}-${index}`}><span>第 {item.chapter} 章 · {item.title}</span><strong>{item.amount < 0 ? money(Math.abs(item.amount)) : money(item.amount)} 元</strong></p>)}</div></details>
-    <div className="generative-settlement-actions"><button className="button primary large full" onClick={onResume}><Play size={18} />继续逛，账单继续累积</button><button className="button secondary full" onClick={onRestart}><RotateCcw size={18} />重新开一个副本</button></div>
+export function GenerativeSettlement({ state, summary, onResume, onRestart, onReplay, onExit, onCompare, showcaseLabel, tomorrow }: {
+  state: RunState
+  summary: FinalSummary
+  onResume: () => void
+  onRestart: () => void
+  onReplay?: () => void
+  onExit?: () => void
+  onCompare?: () => void
+  showcaseLabel?: string
+  tomorrow?: { productName: string; pinned: boolean; onPin: () => void }
+}) {
+  const hadOrders = summary.orderCount > 0
+  const upcomingCharges = state.futureCharges.slice().sort((a, b) => a.dueChapter - b.dueChapter)
+  return <div className="screen generative-settlement-screen case-settlement-screen">
+    <span className="eyebrow">模拟账单 · 已选的每一笔</span>
+    <div className="generative-surprise">
+      <h1>本局一共承诺了</h1>
+      <strong>¥{money(summary.totalCommitment)}</strong>
+      <p>{summary.totalCommitment === 0
+        ? hadOrders ? `本局无支出。已记录 ${summary.orderCount} 笔 0 元模拟订单。` : '本局无支出。没有订单或后续付款。'
+        : `${summary.orderCount} 笔模拟订单，金额按商品条款逐笔计入。`}</p>
+    </div>
+    <div className="generative-ledger-grid">
+      <div><span>已经支付</span><strong>¥{money(summary.paid)}</strong></div>
+      <div><span>以后到期</span><strong>¥{money(summary.outstanding)}</strong></div>
+      {summary.creditUsed > 0 && <div><span>使用模拟信用</span><strong>¥{money(summary.creditUsed)}</strong></div>}
+      {showcaseLabel && <div><span>本局进度</span><strong>{showcaseLabel}</strong></div>}
+    </div>
+    {summary.totalCommitment > 0 && <details className="generative-history case-history">
+      <summary>换算成模拟工资</summary>
+      <p>按设定月薪相当于 {yearsText(summary.grossYears)} 的工资。若只计每月 35% 的可支配收入，约为 {yearsText(summary.disposableYears)}。这里的估算使用游戏数据。</p>
+    </details>}
+    {upcomingCharges.length > 0 && <details className="generative-history case-history" open>
+      <summary><ReceiptText size={17} aria-hidden="true" />以后到期的付款（{upcomingCharges.length} 笔）</summary>
+      <ul aria-label="未来付款日程">{upcomingCharges.map((charge, index) => <li key={`${charge.id}-${charge.dueChapter}-${index}`}><span>第 {charge.dueChapter} 章 · {charge.label}</span><strong>¥{money(charge.amount)}</strong></li>)}</ul>
+    </details>}
+    <details className="generative-history case-history" open>
+      <summary><History size={17} aria-hidden="true" />逐笔账本</summary>
+      <ul aria-label="本局已发生的动作">{state.history.map((item, index) => <li key={item.id ?? index}>
+        <span>第 {item.chapter} 章 · {item.title}<small>{item.action}</small></span>
+        <strong>{item.amount < 0 ? '−' : item.amount > 0 ? '+' : ''}¥{money(Math.abs(item.amount))}</strong>
+      </li>)}</ul>
+    </details>
+    <div className="generative-settlement-actions case-page-actions">
+      {onReplay && <button type="button" className="button primary large full" onClick={onReplay}><RotateCcw size={18} aria-hidden="true" />只改这一笔</button>}
+      {onCompare && <button type="button" className="button secondary full" onClick={onCompare}>对照两次决定</button>}
+      {tomorrow && <button type="button" className="button ghost full" disabled={tomorrow.pinned} onClick={tomorrow.onPin}>
+        {tomorrow.pinned ? '已留到明天' : '留到明天再看'} · {tomorrow.productName}
+      </button>}
+      <button type="button" className={`button ${onReplay ? 'secondary' : 'primary'} full`} onClick={onResume}><Play size={18} aria-hidden="true" />继续逛，账单继续累积</button>
+      <button type="button" className="button ghost full" onClick={onExit ?? onRestart}><ArrowLeft size={18} aria-hidden="true" />{onExit ? '回到首页' : '重新开一个副本'}</button>
+    </div>
   </div>
 }
 

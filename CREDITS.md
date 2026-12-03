@@ -29,7 +29,11 @@
 
 图像未使用第三方品牌标识；生成结果边缘的生成标识已通过裁切移除。上述图像不是实际广告主提供的商品图。
 
-## 书法字体
+## 字体
+
+- 站酷快乐体（ZCOOL KuaiLe）用于游戏标题。字体由 [Google Fonts 官方仓库](https://github.com/google/fonts/tree/main/ofl/zcoolkuaile) 提供，以 WOFF2 收录。许可证见 [OFL-ZCOOLKuaiLe.txt](public/fonts/OFL-ZCOOLKuaiLe.txt)。
+
+### 历史书法素材
 
 - 原始字体：Ma Shan Zheng（马善政毛笔楷书风格资源）。
 - 来源包：`@fontsource/ma-shan-zheng@5.3.1`，其上游项目为 `googlefonts/mashanzheng`。

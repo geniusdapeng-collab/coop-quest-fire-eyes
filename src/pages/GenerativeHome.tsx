@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { ChevronRight, Eye, Pause, Volume2, VolumeX, X } from 'lucide-react'
-import { createCoopScene, type CoopScene, type SceneStats } from '@/game/scene'
+import { BookOpen, Egg, Eye, Pause, Play, Volume2, VolumeX, X } from 'lucide-react'
 import { AudioSystem } from '@/game/audio'
 import { createSpeechRecognition, setGenerativeSpeechMuted, stopGenerativeSpeech, type SpeechRecognitionLike } from '@/generative/speech'
 import { intentFromText } from '@/generative/intent'
 import { visualForScene } from '@/generative/visuals'
-import type { FinalSummary, IntentType, InteractionChannel, RunState, SceneSpec } from '@contracts/generative'
+import {
+  eggBalance, equipAccessory, gameDate, isCasebookStorage, readCasebook, recordDiscovery, saveCasebook,
+  sortedDiscoveries, trackCasebook, type CasebookProfile, type CaseDiscovery, type DecisionAttempt, type GameCheckpoint,
+} from '@/generative/casebook-progress'
+import type { FinalSummary, IntentType, InteractionChannel, RunResponse, RunState, SceneSpec } from '@contracts/generative'
+import { curatedCases } from '@contracts/casebook'
+import { quoteScene } from '@contracts/pricing'
 import { trpc } from '@/providers/trpc'
-import { GenerativeFeedback, GenerativePause, GenerativeSettlement, GenerativeShop, GenerativeStart, RoleConversationModal } from './GenerativeScreens'
-import { ChickCompanion } from './ChickCompanion'
+import { CasebookJournal, CasebookLobby, DecorationPreview, type StartCasebook } from './CasebookHub'
+import { GenerativeFeedback, GenerativePause, GenerativeSettlement, GenerativeShop, RoleConversationModal } from './GenerativeScreens'
 
 declare global {
   interface Window {
     __fireRunDebug?: () => { state: RunState | null; screen: string; summary: FinalSummary | null }
-    __fireRunStats?: () => SceneStats
     __fireAudioState?: () => ReturnType<AudioSystem['getMusicState']>
     __fireCuePlayback?: () => ReturnType<AudioSystem['getCueState']>
   }
@@ -22,194 +26,383 @@ declare global {
 type LocalScreen = 'intro' | 'shop' | 'feedback' | 'settlement' | 'paused'
 
 export default function GenerativeHome() {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [profile, setProfile] = useState(readCasebook)
+  const profileRef = useRef(profile)
+  const storageWorks = useRef(true)
   const audioRef = useRef<AudioSystem | null>(null)
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
   const versionRef = useRef(0)
-  const runRef = useRef<RunState | null>(null)
-  const screenRef = useRef<LocalScreen>('intro')
+  const operationBusy = useRef(false)
+  const seenInteractive = useRef(false)
+  const seenPreview = useRef(false)
   const screenBeforePause = useRef<'shop' | 'feedback'>('shop')
+  const runRef = useRef<RunState | null>(null)
   const [state, setState] = useState<RunState | null>(null)
-  const [purchasedScene, setPurchasedScene] = useState<SceneSpec | null>(null)
+  const [decidedScene, setDecidedScene] = useState<SceneSpec | null>(null)
   const [summary, setSummary] = useState<FinalSummary | null>(null)
   const [screen, setScreen] = useState<LocalScreen>('intro')
   const [selected, setSelected] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const [chatBusy, setChatBusy] = useState(false)
+  const chatInFlight = useRef(false)
   const [listening, setListening] = useState(false)
   const [muted, setMuted] = useState(false)
-  const [showSplash, setShowSplash] = useState(true)
-  const [sceneError, setSceneError] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [conversationOpen, setConversationOpen] = useState(false)
+  const [journalOpen, setJournalOpen] = useState(false)
+  const [comparison, setComparison] = useState<CaseDiscovery>()
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [previewEligible, setPreviewEligible] = useState(false)
   const createRun = trpc.fireRun.create.useMutation()
   const act = trpc.fireRun.act.useMutation()
   const prefetch = trpc.fireRun.prefetch.useMutation()
+  const { client } = trpc.useUtils()
+
   const showingFeedback = screen === 'feedback' || (screen === 'paused' && screenBeforePause.current === 'feedback')
-  const displayedScene = (showingFeedback ? purchasedScene : null) ?? state?.currentScene
+  const displayedScene = screen === 'settlement' ? null : (showingFeedback ? decidedScene : null) ?? state?.currentScene
   const visual = displayedScene ? visualForScene(displayedScene) : null
   const cue = visual?.cue
+  const today = gameDate()
+  const previewOffered = screen === 'settlement' && previewEligible && profile.previewDate !== today
+  const casebookActive = !!state?.casebook && state.casebook.completedCases < state.casebook.totalCases
+  const casebookDone = !!state?.casebook && state.casebook.completedCases >= state.casebook.totalCases
+  const showcaseLabel = profile.equipped === 'amber' ? '小鸡已戴上蜜糖扣环' : profile.equipped === 'mint'
+    ? '小鸡已戴上薄荷星扣' : `蜜糖扣环 ${Math.min(eggBalance(profile), 2)}/2`
 
-  useEffect(() => { runRef.current = state }, [state])
-  useEffect(() => { screenRef.current = screen }, [screen])
+  function updateProfile(transform: (value: CasebookProfile) => CasebookProfile): CasebookProfile {
+    const source = storageWorks.current ? readCasebook() : profileRef.current
+    const next = transform(source)
+    profileRef.current = next
+    storageWorks.current = saveCasebook(next)
+    setProfile(next)
+    return next
+  }
+
+  function checkpoint(transform: (value: GameCheckpoint) => GameCheckpoint) {
+    const live = runRef.current
+    if (!live) return
+    updateProfile(current => ({
+      ...current,
+      checkpoint: transform(current.checkpoint?.runId === live.id ? current.checkpoint : { runId: live.id, screen: 'shop' }),
+    }))
+  }
+
+  function useResponse(response: RunResponse) {
+    runRef.current = response.state
+    setState(response.state)
+    setSummary(response.summary)
+  }
+
   useEffect(() => {
-    window.__fireRunDebug = () => ({ state: runRef.current, screen: screenRef.current, summary })
+    window.__fireRunDebug = () => ({ state: runRef.current, screen, summary })
+    window.__GAME_READY__ = true
     return () => { delete window.__fireRunDebug }
-  }, [summary])
+  }, [screen, summary])
 
   useEffect(() => {
     const audio = new AudioSystem()
-    let scene: CoopScene | undefined
     audioRef.current = audio
     window.__fireAudioState = () => audio.getMusicState()
     window.__fireCuePlayback = () => audio.getCueState()
     setMuted(audio.muted)
     setGenerativeSpeechMuted(audio.muted)
-    if (canvasRef.current) {
-      try {
-        scene = createCoopScene(canvasRef.current, {
-          immersive: () => ['shop', 'feedback'].includes(screenRef.current),
-          hideChicken: true,
-        })
-        window.__fireRunStats = scene.getStats
-      } catch (error) {
-        console.error('Generative scene initialization failed', error)
-        setSceneError(true)
-        window.__GAME_READY__ = true
-      }
+    const current = profileRef.current
+    storageWorks.current = saveCasebook(current)
+    function syncProfile(event: StorageEvent) {
+      if (!isCasebookStorage(event)) return
+      const restored = readCasebook()
+      profileRef.current = restored
+      setProfile(restored)
     }
+    window.addEventListener('storage', syncProfile)
     return () => {
-      scene?.dispose()
       audio.dispose()
+      audioRef.current = null
       recognitionRef.current?.stop()
       stopGenerativeSpeech()
-      delete window.__fireRunStats
+      window.removeEventListener('storage', syncProfile)
       delete window.__fireAudioState
       delete window.__fireCuePlayback
     }
   }, [])
 
   useEffect(() => {
-    if (!state) return
-    setSelected(state.currentScene.upsells.filter((item) => item.selectedByDefault).map((item) => item.id))
-  }, [state?.currentScene.id])
+    trackCasebook('landing_view')
+    const remaining = Math.max(0, profileRef.current.openedAt + 300_000 - Date.now())
+    const timeout = window.setTimeout(() => setPreviewEligible(true), remaining)
+    return () => window.clearTimeout(timeout)
+  }, [])
+
+  const selectionSceneId = state?.currentScene.id
+  useEffect(() => {
+    const scene = runRef.current?.currentScene
+    const pending = profileRef.current.checkpoint?.pending
+    setSelected(pending && pending.scene.id === scene?.id ? pending.selected
+      : scene?.upsells.filter(item => item.selectedByDefault).map(item => item.id) ?? [])
+  }, [selectionSceneId])
 
   useEffect(() => {
-    if (!state) return
-    setNotice(state.generation.notice)
-  }, [state?.generation.generatedCount, state?.generation.active])
-
-  useEffect(() => {
-    if (!notice) return
-    const timer = window.setTimeout(() => setNotice(null), 3600)
-    return () => window.clearTimeout(timer)
-  }, [notice])
-
-  useEffect(() => {
-    if (screen === 'settlement') setNotice(null)
-    if (screen === 'shop' || screen === 'feedback') window.scrollTo(0, 0)
+    if (screen === 'shop' && !seenInteractive.current) {
+      seenInteractive.current = true
+      trackCasebook('first_interactive')
+    }
+    if (screen === 'shop' || screen === 'feedback' || screen === 'intro' || screen === 'settlement') {
+      window.scrollTo(0, 0)
+      document.querySelector('.control-pane')?.scrollTo(0, 0)
+    }
   }, [screen])
+
+  useEffect(() => {
+    if (previewOffered && !seenPreview.current) {
+      seenPreview.current = true
+      trackCasebook('ad_offer_seen', { simulated: true })
+    }
+  }, [previewOffered])
 
   useEffect(() => {
     const audio = audioRef.current
     if (!audio || !state) return
-    audio.setMood(screen === 'settlement' ? 'crash' : state.chapter >= 11 ? 'tension' : state.combo >= 3 ? 'celebrate' : 'calm')
-    if (screen === 'shop') {
-      if (cue) audio.playCue(cue)
-      else audio.stopCue()
-    } else if (!cue) {
-      audio.stopCue()
-    }
+    audio.setMood(screen === 'settlement' ? 'calm' : state.chapter >= 11 ? 'tension' : state.combo >= 3 ? 'celebrate' : 'calm')
+    if (screen === 'shop' && cue) audio.playCue(cue)
+    else audio.stopCue()
   }, [state?.currentScene.id, screen, cue])
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (showSplash && (event.code === 'Space' || event.key === 'Enter')) {
-        event.preventDefault(); setShowSplash(false); audioRef.current?.startMusic(); return
-      }
-      if (conversationOpen) {
-        if (event.key === 'Escape') { event.preventDefault(); setConversationOpen(false) }
-        return
-      }
-      if (event.key === 'Escape') {
-        if (screen === 'paused') setScreen(screenBeforePause.current)
-        else if (screen === 'shop' || screen === 'feedback') pause(screen)
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || conversationOpen || journalOpen || previewOpen) return
+      if (screen === 'paused') setScreen(screenBeforePause.current)
+      if (screen === 'shop' || screen === 'feedback') {
+        screenBeforePause.current = screen
+        setScreen('paused')
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [showSplash, screen, conversationOpen])
+  }, [screen, conversationOpen, journalOpen, previewOpen])
 
-  function pause(from: 'shop' | 'feedback'): void {
-    screenBeforePause.current = from
-    setScreen('paused')
+  function returnHome() {
+    versionRef.current += 1
+    runRef.current = null
+    setState(null)
+    setSummary(null)
+    setDecidedScene(null)
+    setConversationOpen(false)
+    setNotice(storageWorks.current ? null : '浏览器未能保存调查记录。请保持此标签页开启。')
+    setScreen('intro')
   }
 
-  async function prefetchRun(runId: string): Promise<void> {
+  async function prefetchRun(runId: string) {
     const version = versionRef.current
     try {
       const response = await prefetch.mutateAsync({ runId })
-      if (versionRef.current === version) setState(response.state)
-    } catch {
-      if (versionRef.current === version) setNotice('后台生成暂时失败，但本地无限副本仍可继续。')
+      const current = runRef.current
+      if (versionRef.current === version && current?.id === runId && response.state.revision >= current.revision) useResponse(response)
+    } catch (error) {
+      console.warn('Unable to prefetch scenes', error)
     }
   }
 
-  async function start(salary: number): Promise<void> {
-    setBusy(true)
-    try {
-      const response = await createRun.mutateAsync({ salary })
-      versionRef.current += 1
-      setState(response.state)
-      setSummary(null)
-      setPurchasedScene(null)
-      setScreen('shop')
-      void prefetchRun(response.state.id)
-    } finally { setBusy(false) }
-  }
-
-  async function handleIntent(type: IntentType, channel: InteractionChannel, text?: string): Promise<void> {
-    const current = runRef.current
-    if (!current || busy) return
-    setBusy(true)
+  async function start(options: StartCasebook = {}) {
+    if (operationBusy.current) return
+    operationBusy.current = true
     versionRef.current += 1
-    if (type === 'chat') {
-      setConversationOpen(true)
-      const pendingId = `pending-${Date.now()}`
-      setState({
-        ...current,
-        conversation: [...current.conversation, {
-          id: pendingId,
-          chapter: current.chapter,
-          question: text?.trim() || '你为什么推荐这个？',
-          answer: '正在组织语言…',
-          roleId: current.currentScene.cast[0]?.roleId ?? 'merchant',
-          channel,
-          suggestions: current.suggestions,
-        }],
+    setBusy(true)
+    setNotice(null)
+    setJournalOpen(false)
+    audioRef.current?.startMusic()
+    try {
+      const response = await createRun.mutateAsync({
+        salary: options.salary && options.salary >= 1000 && options.salary <= 1_000_000 ? options.salary : 6000,
+        playMode: options.infinite ? 'infinite' : 'casebook',
+        casebookId: options.book,
+        casebookDate: options.date ?? gameDate(),
+        replayCaseId: options.replay,
       })
-    } else {
-      setConversationOpen(false)
+      useResponse(response)
+      updateProfile(current => ({ ...current, checkpoint: { runId: response.state.id, screen: 'shop', sceneId: response.state.currentScene.id, chapter: response.state.chapter } }))
+      setDecidedScene(null)
+      setScreen('shop')
+      trackCasebook('challenge_started', { book: options.replay ? 'replay' : options.book ?? 'infinite' })
+      void prefetchRun(response.state.id)
+    } catch (error) {
+      console.warn('Unable to start a game', error)
+      setNotice('没能打开价签。点击「翻开第一张价签」再试一次。')
+    } finally {
+      operationBusy.current = false
+      setBusy(false)
+    }
+  }
+
+  function showEvidence(scene: SceneSpec) {
+    if (profileRef.current.checkpoint?.evidenceSceneId === scene.id) return
+    checkpoint(value => ({ ...value, evidenceSceneId: scene.id }))
+    trackCasebook('evidence_revealed', { topic: scene.caseInfo?.topic ?? 'general', chapter: scene.chapter })
+  }
+
+  function applyConfirmedDecision(response: RunResponse, attempt: DecisionAttempt) {
+    const committed = response.state.feedback?.decision
+    if (!committed || committed.sceneId !== attempt.scene.id || committed.type !== attempt.type) return false
+    const upsellLabels = response.state.orders.find(order => order.id === committed.orderId)?.upsellLabels
+    const comparison = quoteScene(attempt.scene, attempt.selected)
+    const bought = attempt.type === 'buy'
+    const previous = profileRef.current
+    const next = updateProfile(current => {
+      const previousCheckpoint = current.checkpoint?.runId === response.state.id ? current.checkpoint : undefined
+      const reviewed = attempt.reviewed || (attempt.scene.caseInfo && Object.hasOwn(current.discoveries, attempt.scene.caseInfo.caseId))
+      let result = reviewed ? recordDiscovery(current, attempt.scene, {
+        action: attempt.type, now: committed.amount, upsellLabels, future: bought ? comparison.futureTotal : 0,
+        total: committed.amount + (bought ? comparison.futureTotal : 0),
+      }) : current
+      if (!result.accessories.includes('amber') && eggBalance(result) >= 2) result = equipAccessory(result, 'amber')
+      return {
+        ...result,
+        checkpoint: {
+          ...previousCheckpoint, runId: response.state.id, sceneId: response.state.currentScene.id,
+          screen: 'feedback', chapter: attempt.scene.chapter, confirmedScene: attempt.scene, pending: undefined,
+          judgments: (previousCheckpoint?.judgments ?? 0) + (attempt.reviewed && attempt.scene.caseInfo ? 1 : 0),
+        },
+      }
+    })
+    if (Object.keys(next.discoveries).length > Object.keys(previous.discoveries).length) trackCasebook('reward_granted', { source: 'discovery' })
+    if (!previous.equipped && next.equipped) trackCasebook('cosmetic_equipped', { item: next.equipped })
+    setDecidedScene(attempt.scene)
+    setScreen('feedback')
+    return true
+  }
+
+  async function restore() {
+    const saved = profileRef.current.checkpoint
+    if (operationBusy.current || !saved) return
+    operationBusy.current = true
+    versionRef.current += 1
+    setBusy(true)
+    setNotice(null)
+    try {
+      const response = await client.fireRun.get.query({ runId: saved.runId })
+      useResponse(response)
+      const recovered = saved.pending && applyConfirmedDecision(response, saved.pending)
+      if (!recovered) {
+        const feedbackScene = response.state.feedback?.decision?.sceneId
+        const keepFeedback = saved.screen === 'feedback' && saved.confirmedScene?.id === feedbackScene
+        setDecidedScene(keepFeedback ? saved.confirmedScene ?? null : null)
+        const restored = response.state.status === 'settled' ? 'settlement' : keepFeedback ? 'feedback' : 'shop'
+        setScreen(restored)
+        checkpoint(value => ({ ...value, screen: restored, sceneId: response.state.currentScene.id, chapter: keepFeedback ? saved.confirmedScene?.chapter : response.state.chapter }))
+      }
+      trackCasebook('resume_result', { result: response.persistence === 'memory' ? 'memory' : 'success' })
+      if (response.persistence === 'memory') setNotice('这一局暂存在服务进程中。图鉴保存在此浏览器。')
+      audioRef.current?.startMusic()
+    } catch (error) {
+      console.warn('Unable to resume saved game', error)
+      trackCasebook('resume_result', { result: 'unavailable' })
+      setNotice('暂时找不到这局。可以再试一次，或翻一张新的价签。图鉴仍保存在本机。')
+    } finally {
+      operationBusy.current = false
+      setBusy(false)
+    }
+  }
+
+  async function chat(current: RunState, channel: InteractionChannel, text?: string) {
+    if (chatInFlight.current) return
+    const version = versionRef.current
+    chatInFlight.current = true
+    setChatBusy(true)
+    setConversationOpen(true)
+    const pendingId = `pending-${Date.now()}`
+    setState({
+      ...current,
+      conversation: [...current.conversation, {
+        id: pendingId, chapter: current.chapter, question: text?.trim() || '你为什么推荐这个？',
+        answer: '正在组织语言…', roleId: current.currentScene.cast[0]?.roleId ?? 'merchant',
+        channel, suggestions: current.suggestions,
+      }],
+    })
+    try {
+      const response = await act.mutateAsync({
+        runId: current.id, sceneId: current.currentScene.id, type: 'chat', channel, text, upsellIds: selected,
+      })
+      if (version === versionRef.current) useResponse(response)
+    } catch (error) {
+      console.warn('Unable to get a role reply', error)
+      if (version === versionRef.current) {
+        setState(runRef.current)
+        setConversationOpen(false)
+        setNotice('角色这次没接上。价签和下单仍然可用。')
+      }
+    } finally {
+      chatInFlight.current = false
+      setChatBusy(false)
+    }
+  }
+
+  async function handleIntent(type: IntentType, channel: InteractionChannel, text?: string) {
+    const current = runRef.current
+    if (!current || operationBusy.current) return
+    if (type === 'chat') return chat(current, channel, text)
+    operationBusy.current = true
+    versionRef.current += 1
+    setBusy(true)
+    setNotice(null)
+    setConversationOpen(false)
+    let attempt: DecisionAttempt | undefined
+    if (type === 'buy' || type === 'skip') {
+      const prior = profileRef.current.checkpoint?.pending
+      attempt = prior?.scene.id === current.currentScene.id ? prior : {
+        id: crypto.randomUUID(), scene: current.currentScene, type,
+        reviewed: profileRef.current.checkpoint?.evidenceSceneId === current.currentScene.id,
+        selected, channel, text,
+      }
+      if (attempt.type !== type) {
+        setNotice('上一笔选择仍待确认，请先重试刚才的选择。')
+        operationBusy.current = false
+        setBusy(false)
+        return
+      }
+      const chosen = attempt
+      checkpoint(value => ({ ...value, pending: chosen }))
     }
     try {
-      const response = await act.mutateAsync({ runId: current.id, type, channel, text, upsellIds: type === 'buy' || type === 'chat' ? selected : undefined })
-      setState(response.state)
-      setSummary(response.summary)
-      if (type === 'end') setScreen('settlement')
-      else if (type === 'resume' || type === 'chat') setScreen('shop')
-      else {
-        setPurchasedScene(response.state.feedback?.kind === 'purchase' ? current.currentScene : null)
-        setScreen('feedback')
+      const response = await act.mutateAsync({
+        runId: current.id, sceneId: current.currentScene.id, actionId: attempt?.id, type,
+        channel: attempt?.channel ?? channel, text: attempt ? attempt.text : text,
+        upsellIds: type === 'buy' ? attempt?.selected ?? selected : undefined,
+      })
+      useResponse(response)
+      if (attempt && applyConfirmedDecision(response, attempt)) {
+        trackCasebook('decision_committed', { type, chapter: current.chapter, channel })
+        if (response.state.casebook?.completedCases === response.state.casebook?.totalCases && current.casebook) {
+          trackCasebook('challenge_completed', { book: current.casebook.id })
+        }
+      } else {
+        const nextScreen = type === 'end' || response.state.status === 'settled' ? 'settlement' : 'shop'
+        if (nextScreen === 'settlement') trackCasebook('settlement_view')
+        setScreen(nextScreen)
+        checkpoint(value => ({ ...value, pending: undefined, screen: nextScreen, sceneId: response.state.currentScene.id, chapter: response.state.chapter }))
       }
       if (type !== 'end') void prefetchRun(current.id)
     } catch (error) {
-      console.error('Run action failed', error)
-      setNotice('这次连接没有成功，请再试一次；当前商品和订单仍然保留。')
-      setConversationOpen(false)
-      setState((current) => current ? { ...current, conversation: current.conversation.filter((turn) => !turn.id.startsWith('pending-')) } : current)
-    } finally { setBusy(false) }
+      console.warn('Unable to commit a game choice', error)
+      try {
+        const actual = await client.fireRun.get.query({ runId: current.id })
+        useResponse(actual)
+        if (attempt && applyConfirmedDecision(actual, attempt)) return
+        if (actual.state.currentScene.id !== current.currentScene.id) {
+          checkpoint(value => ({ ...value, pending: undefined, screen: 'shop', sceneId: actual.state.currentScene.id, chapter: actual.state.chapter }))
+          setScreen('shop')
+          setNotice('另一个窗口已更新这局。这里已显示最新的一案。')
+          return
+        }
+      } catch {
+        // Preserve the same action ID so another attempt cannot duplicate an order.
+      }
+      setNotice('这次连接没有成功。可重试刚才的动作。')
+    } finally {
+      operationBusy.current = false
+      setBusy(false)
+    }
   }
 
-  function handleVoice(): void {
+  function handleVoice() {
     stopGenerativeSpeech()
     if (listening) { recognitionRef.current?.stop(); setListening(false); return }
     if (!recognitionRef.current) {
@@ -229,41 +422,79 @@ export default function GenerativeHome() {
     try { recognitionRef.current.start(); setListening(true) } catch { setNotice('麦克风暂时无法启动，请检查浏览器授权。') }
   }
 
-  const hasProductImage = Boolean(visual?.src)
-  const sceneStyle = visual?.src ? { '--event-image': `url("${visual.src}")` } as CSSProperties : undefined
-  return <div className={`app-shell fire-app generative-app screen-${screen}${displayedScene ? ' immersive' : ''}${hasProductImage ? ' has-product-image' : ''}`} style={sceneStyle}>
+  function nextCase() {
+    setScreen('shop')
+    setDecidedScene(null)
+    checkpoint(value => ({ ...value, screen: 'shop', chapter: runRef.current?.chapter, confirmedScene: undefined, evidenceSceneId: undefined }))
+  }
+
+  function openJournal(discovery?: CaseDiscovery) {
+    setComparison(discovery)
+    setJournalOpen(true)
+  }
+
+  function practice() {
+    const topics = new Set(sortedDiscoveries(profileRef.current).map(item => item.topic))
+    const next = curatedCases.find(item => !topics.has(item.topic))
+    void start(next ? { replay: next.id } : { book: 'daily' })
+  }
+
+  const imageStyle = visual?.src ? { '--event-image': `url("${visual.src}")` } as CSSProperties : undefined
+  const lastDiscovery = sortedDiscoveries(profile)[0]
+  return <div className={`app-shell fire-app generative-app casebook-app screen-${screen}${state ? ' immersive' : ''}${visual?.src ? ' has-product-image' : ''}`} style={imageStyle}>
     <header className="topbar">
-      <div className="topbar-brand"><span className="fire-mini-eye"><Eye size={18} /></span><strong>小鸡下蛋 · 火眼金睛</strong><span className="demo-badge">生成式消费过山车</span></div>
+      <div className="topbar-brand"><span className="fire-mini-eye"><Eye size={18} /></span><strong>火眼金睛</strong></div>
       <div className="topbar-actions">
+        <button className="casebook-egg-button" aria-label="图鉴与装扮" onClick={() => openJournal()}><Egg size={18} /><span>{eggBalance(profile)}</span><BookOpen size={15} /></button>
         <button className="icon-button" aria-label={muted ? '开启声音' : '静音'} onClick={() => { const next = audioRef.current?.toggleMute() ?? false; setMuted(next); setGenerativeSpeechMuted(next); if (!next) audioRef.current?.startMusic() }}>{muted ? <VolumeX size={19} /> : <Volume2 size={19} />}</button>
-        {(screen === 'shop' || screen === 'feedback') && <button className="icon-button" aria-label="暂停游戏" onClick={() => pause(screen)}><Pause size={19} /></button>}
+        {(screen === 'shop' || screen === 'feedback') && <button className="icon-button" aria-label="暂停游戏" onClick={() => { screenBeforePause.current = screen; setScreen('paused') }}><Pause size={19} /></button>}
       </div>
     </header>
-    <main className="game-layout">
-      <section className={`scene-pane${hasProductImage ? ' has-product-image' : displayedScene ? ' neutral-product-scene' : ''}`} aria-label={visual?.alt ?? (displayedScene ? '商品展示背景' : '小鸡鸡舍')}>
-        <canvas id="game-canvas" ref={canvasRef} aria-hidden="true" />
-        {sceneError && <div className="scene-fallback"><Eye size={22} /><span>当前设备未启用 3D，生成玩法和订单规则不受影响</span></div>}
-        {!showSplash && <ChickCompanion
-          celebrating={screen === 'feedback' && state?.feedback?.kind === 'purchase'}
-          onChirp={() => { audioRef.current?.startMusic(); audioRef.current?.sfx('quack') }}
-        />}
-        <div className="fire-scene-caption"><Eye size={15} /><span>{state ? `第 ${displayedScene?.chapter ?? state.chapter} 章 · 快乐连击 × ${state.combo}` : '生成式商城'}</span><strong>不会发生真实购买</strong></div>
-        <div className="scene-stamp">INFINITE<br />FIRE EYES</div>
-      </section>
-      <section className="control-pane">
-        {!state && <GenerativeStart onStart={start} busy={busy || createRun.isPending} />}
-        {state && screen === 'shop' && <GenerativeShop scene={state.currentScene} selected={selected} onSelect={setSelected} onIntent={handleIntent} busy={busy} listening={listening} onVoice={handleVoice} onOpenConversation={() => setConversationOpen(true)} generationMode={state.currentScene.generationMode} conversation={state.conversation} suggestions={state.suggestions} generation={state.generation} />}
-        {state && screen === 'feedback' && <GenerativeFeedback state={state} onContinue={() => setScreen('shop')} />}
-        {state && summary && screen === 'settlement' && <GenerativeSettlement state={state} summary={summary} onResume={() => handleIntent('resume', 'click')} onRestart={() => { setState(null); setSummary(null); setScreen('intro') }} />}
-      </section>
-    </main>
-    {conversationOpen && state && <RoleConversationModal scene={state.currentScene} turn={state.conversation.at(-1)?.chapter === state.chapter ? state.conversation.at(-1) : undefined} suggestions={state.suggestions} busy={busy} onClose={() => setConversationOpen(false)} onIntent={handleIntent} />}
-    {notice && <div className="toast" role="status"><span>{notice}</span><button aria-label="关闭提示" onClick={() => setNotice(null)}><X size={16} /></button></div>}
-    {screen === 'paused' && <GenerativePause onResume={() => setScreen(screenBeforePause.current)} onExit={() => { setState(null); setSummary(null); setScreen('intro') }} />}
-    {showSplash && <section className="splash-screen fire-splash" aria-label="小鸡下蛋之火眼金睛，生成式商城开屏">
-      <img className="splash-art" src="./products/splash-dragon.webp" alt="小鸡护住钱袋，与消费恶龙搏斗" loading="eager" fetchPriority="high" />
-      <div className="splash-vignette" />
-      <div className="splash-content"><span className="fire-splash-kicker"><Eye size={24} />生成式消费过山车</span><h1><span>小鸡下蛋之</span><strong>火眼金睛</strong></h1><p>先痛快买，<br />再慢慢算。</p><button className="button splash-cta" autoFocus onClick={() => { audioRef.current?.startMusic(); setShowSplash(false) }}>开始无限买买买<ChevronRight size={20} /></button></div>
-    </section>}
+    {!state ? <CasebookLobby profile={profile} busy={busy} onStart={start} onResume={restore} onJournal={() => openJournal()} onPractice={practice} notice={notice} /> :
+      <main className="game-layout">
+        <section className={`scene-pane${visual?.src ? ' has-product-image' : ' neutral-product-scene'}`} aria-label={visual?.alt ?? '模拟交易展示'}>
+          <div className="fire-scene-caption"><Eye size={15} /><span>{screen === 'settlement' ? '调查结算' : `第 ${displayedScene?.chapter ?? state.chapter} 案`}</span><strong>模拟交易</strong></div>
+        </section>
+        <section className="control-pane">
+          {screen === 'shop' && <GenerativeShop
+            scene={state.currentScene} selected={selected} onSelect={setSelected} onIntent={handleIntent}
+            busy={busy} listening={listening} onVoice={handleVoice} onOpenConversation={() => setConversationOpen(true)}
+            generationMode={state.currentScene.generationMode} conversation={state.conversation} suggestions={state.suggestions}
+            generation={state.generation} onEvidence={showEvidence}
+            evidenceSeen={profile.checkpoint?.evidenceSceneId === state.currentScene.id} showcaseLabel={showcaseLabel}
+            progress={state.casebook && casebookActive ? { current: state.casebook.completedCases + 1, total: state.casebook.totalCases } : undefined}
+            wallet={casebookActive ? { cash: state.cash, reserve: profile.checkpoint?.reserve ?? 0, outstanding: state.futureCharges.reduce((sum, charge) => sum + charge.amount, 0) } : undefined}
+            onReserveChange={reserve => checkpoint(value => ({ ...value, reserve }))}
+          />}
+          {screen === 'feedback' && <GenerativeFeedback state={state} onContinue={nextCase} showcaseLabel={showcaseLabel}
+            onSettle={casebookDone ? () => void handleIntent('end', 'click') : undefined}
+            judgments={profile.checkpoint?.judgments}
+            onShowcase={() => openJournal()} />}
+          {screen === 'settlement' && summary && <>
+            <GenerativeSettlement state={state} summary={summary} onResume={() => void handleIntent('resume', 'click')} onRestart={returnHome}
+              onExit={returnHome} showcaseLabel={showcaseLabel}
+              onReplay={lastDiscovery ? () => void start({ replay: lastDiscovery.caseId }) : undefined}
+              onCompare={lastDiscovery ? () => openJournal(lastDiscovery) : undefined}
+              tomorrow={lastDiscovery ? {
+                productName: lastDiscovery.productName,
+                pinned: profile.pinnedCase?.caseId === lastDiscovery.caseId,
+                onPin: () => {
+                  updateProfile(value => ({ ...value, pinnedCase: { caseId: lastDiscovery.caseId, pinnedOn: gameDate() } }))
+                  trackCasebook('case_pinned', { topic: lastDiscovery.topic })
+                },
+              } : undefined} />
+            {previewOffered && <div className="casebook-offer"><button className="button ghost" onClick={() => { updateProfile(value => ({ ...value, previewDate: today })); trackCasebook('ad_opt_in', { simulated: true }); setPreviewOpen(true) }}><Play size={16} />预览小鸡装扮</button></div>}
+          </>}
+        </section>
+      </main>}
+    {conversationOpen && state && <RoleConversationModal scene={state.currentScene} turn={state.conversation.at(-1)?.chapter === state.chapter ? state.conversation.at(-1) : undefined} suggestions={state.suggestions} busy={chatBusy || busy} onClose={() => setConversationOpen(false)} onIntent={handleIntent} />}
+    {notice && state && <div className="toast" role="status"><span>{notice}</span><button aria-label="关闭提示" onClick={() => setNotice(null)}><X size={16} /></button></div>}
+    {screen === 'paused' && <GenerativePause onResume={() => setScreen(screenBeforePause.current)} onExit={returnHome} />}
+    {journalOpen && <CasebookJournal profile={profile} focus={comparison} onFocus={setComparison} onClose={() => setJournalOpen(false)} onReplay={caseId => void start({ replay: caseId })}
+      onEquip={id => { const old = profileRef.current.equipped; const next = updateProfile(value => equipAccessory(value, id)); if (next.equipped !== old) trackCasebook('cosmetic_equipped', { item: id }) }} />}
+    {previewOpen && <DecorationPreview onComplete={() => trackCasebook('ad_completed', { simulated: true })} onClose={finished => {
+      if (!finished) trackCasebook('ad_cancelled', { simulated: true })
+      setPreviewOpen(false)
+    }} />}
   </div>
 }

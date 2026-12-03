@@ -1,0 +1,195 @@
+.case-shop-screen { min-inline-size: 0; }
+
+.case-shop-screen .case-session-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px 12px;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  color: var(--forest-950);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 750;
+}
+.case-session-heading small { color: var(--forest-800); font-size: 11px; }
+
+.case-shop-screen .case-price-card {
+  gap: 6px;
+  margin-block: 0 10px;
+  padding: 14px;
+  color: var(--forest-950);
+  background: #fff8e9;
+}
+
+.case-scenario-name { color: #6b4373; font-size: 12px; font-weight: 780; }
+.case-price-card h1 { font-size: clamp(24px, 3vw, 34px); overflow-wrap: anywhere; }
+.case-price-card p { color: var(--text-secondary); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.case-price-card .case-order-terms { padding-top: 2px; color: #743c32; font-weight: 680; }
+
+.case-price-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 2px 0 0;
+}
+
+.case-price-figures > div {
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid #e6d8d3;
+  border-radius: 10px;
+  background: #fffefa;
+}
+
+.case-price-figures > div:last-child { border-color: #e7c97d; background: #ffedb9; }
+.case-price-figures dt { color: #624c60; font-size: 11px; font-weight: 700; }
+.case-price-figures dd {
+  margin: 3px 0 0;
+  font-size: clamp(15px, 2vw, 24px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.case-extras h2 { margin-block: 8px 4px; color: var(--forest-950); font-size: 13px; }
+.case-extras .generative-upsells { margin-block: 6px 10px; }
+.case-extras .case-upsell {
+  min-height: 44px;
+  padding: 7px 10px;
+  background: var(--paper-50);
+}
+.case-extras .case-upsell.checked { background: var(--forest-100); }
+.case-extras .case-upsell:focus-within { outline: 2px solid var(--forest-700); outline-offset: 2px; }
+.case-extras .case-upsell input { flex: 0 0 auto; }
+.case-extras .case-upsell-amount { flex: 0 0 auto; margin-inline-start: auto; color: var(--forest-950); font-variant-numeric: tabular-nums; }
+.case-extras .case-upsell small { font-size: 11px; }
+
+.case-evidence,
+.case-role-panel {
+  margin-block: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--forest-950);
+  background: var(--panel-bg);
+}
+
+.case-evidence {
+  scroll-margin-block: 12px 84px;
+  padding: 12px 14px;
+  box-shadow: 0 6px 16px rgba(41, 29, 60, .08);
+}
+.case-evidence:focus { outline: 2px solid var(--forest-700); outline-offset: 2px; }
+.case-evidence header { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+.case-evidence h2 { display: flex; align-items: center; gap: 7px; font-size: 17px; }
+.case-evidence h3 { font-size: 13px; }
+.case-line-items { margin: 2px 0 8px; }
+.case-line-items > div,
+.case-charge-schedule li,
+.case-receipt-dues li,
+.case-history li {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 5px;
+  overflow-wrap: anywhere;
+}
+.case-line-items dd { flex: 0 0 auto; margin: 0; font-weight: 750; }
+.case-line-items, .case-evidence p, .case-evidence li { font-size: 13px; }
+.case-charge-schedule { padding: 8px 10px; border-radius: 9px; background: #fff4d5; }
+.case-charge-schedule ul, .case-receipt-dues ul, .case-history ul { margin: 0; padding: 0; list-style: none; }
+.case-charge-schedule li strong, .case-receipt-dues li strong, .case-history li strong { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.case-specific-evidence { margin-block-start: 10px; }
+.case-specific-evidence strong { font-size: 13px; }
+.case-clue { margin-top: 10px; }
+.case-clue fieldset { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.case-clue legend { margin-bottom: 6px; padding: 0; font-size: 13px; font-weight: 750; }
+.case-clue .button { min-height: 44px; padding: 6px 9px; font-size: 12px; }
+.case-clue .button[aria-pressed="true"] { border-color: var(--forest-700); background: var(--forest-100); }
+.case-clue [role="status"] { margin-top: 5px; }
+
+.case-role-panel { padding-inline: 10px; }
+.case-role-panel summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  color: var(--forest-800);
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.case-role-panel summary svg:last-child { margin-inline-start: auto; }
+.case-role-panel[open] > summary svg:last-child { rotate: 90deg; }
+.case-role-panel .generative-command-hint { margin-bottom: 8px; color: var(--forest-800); text-shadow: none; }
+
+.generative-buy-zone.case-decision-dock {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 7px;
+}
+.case-decision-dock > .button {
+  min-height: 49px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.case-decision-dock > .button.secondary { gap: 5px; color: var(--forest-950); background: #fffefa; }
+.case-decision-dock > .button.secondary:hover:not(:disabled),
+.case-decision-dock > .button.secondary[aria-expanded="true"] { background: var(--forest-100); }
+.case-decision-dock > .button:disabled { opacity: .66; transform: none; }
+.case-decision-dock > .button.primary.generative-buy-button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 49px;
+  padding: 7px 9px;
+  font-size: 14px;
+}
+.case-decision-dock .generative-buy-button strong { font-variant-numeric: tabular-nums; }
+.case-decision-dock .generative-buy-button:disabled { grid-template-columns: auto minmax(0, 1fr); }
+
+.case-feedback-screen.put-back .fire-feedback-icon { color: var(--forest-950); background: var(--forest-100); box-shadow: none; }
+.case-receipt {
+  display: grid;
+  gap: 9px;
+  margin: 14px 0;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  color: var(--forest-950);
+  background: #fff8e9;
+  text-align: start;
+}
+.case-receipt > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; }
+.case-receipt > div:first-child > strong { font-size: 19px; }
+.case-receipt h2 { font-size: 13px; }
+.case-receipt small, .case-receipt ul, .case-receipt p { font-size: 12px; }
+.case-receipt-dues { padding-top: 9px; border-top: 1px solid var(--line); }
+.case-feedback-line { max-width: 36em; margin: 0 auto 13px; color: var(--forest-950); font-size: 13px; }
+.case-page-actions { display: grid; gap: 8px; }
+.case-history p { color: var(--forest-950); font-size: 13px; }
+.case-history li { border-bottom: 1px solid var(--line); color: var(--forest-950); font-size: 13px; }
+.case-history li:last-child { border-bottom: 0; }
+.case-history li small { display: block; margin-top: 3px; color: var(--text-secondary); font-size: 11px; }
+.case-settlement-screen .generative-surprise { gap: 5px; }
+.case-settlement-screen .generative-surprise h1 { font-size: clamp(20px, 3vw, 31px); }
+
+@media (max-width: 430px) {
+  .case-decision-dock > .button { padding-inline: 7px; font-size: 12px; }
+  .case-decision-dock > .button svg { display: none; }
+  .case-decision-dock > .button.primary.generative-buy-button { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; font-size: 13px; }
+  .case-decision-dock > .button.primary.generative-buy-button:disabled { grid-template-columns: 1fr; }
+  .case-price-figures > div { padding-inline: 5px; }
+}
+
+.case-add-on-options { margin: 3px 0; font-size: 12px; color: var(--text-secondary); }
+.case-buy-extras {
+  display: block;
+  font-size: 10px;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
