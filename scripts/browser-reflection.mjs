@@ -177,8 +177,15 @@ async function desktopAndCompact() {
   for (const [width, height, name] of [[1440, 900, 'desktop'], [320, 640, 'compact']]) {
     const { context, page, failures } = await contextFor(width, height)
     try {
-      const composer = await page.getByRole('textbox', { name: '说说你想要什么' }).boundingBox()
-      assert.ok(composer && composer.y + composer.height <= height)
+      await page.evaluate(() => document.fonts.ready)
+      await page.waitForFunction(() => {
+        const composer = document.querySelector('#reflection-input')
+        if (!composer) return false
+        const rect = composer.getBoundingClientRect()
+        const top = visualViewport?.offsetTop ?? 0
+        const bottom = top + (visualViewport?.height ?? innerHeight)
+        return rect.height >= 40 && rect.top >= top && rect.bottom <= bottom
+      }, undefined, { timeout: 5_000 })
       await shot(page, name + '-entry')
       await skipOpening(page)
       await skipReasons(page)
