@@ -112,7 +112,8 @@ async function fillSceneQueue(runId: string): Promise<RunResponse> {
   return respond(actual.state, actual.persistence)
 }
 
-export const fireRunRouter = createRouter({
+export function buildFireRunRouter(allowLegacyCreate = false) {
+  return createRouter({
   create: publicQuery
     .input(z.object({
       salary: z.number().int().min(1000).max(1_000_000).default(6000),
@@ -124,6 +125,9 @@ export const fireRunRouter = createRouter({
       replayCaseId: z.string().min(1).max(80).optional(),
     }))
     .mutation(async ({ input }) => {
+      if (!allowLegacyCreate) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '新副本请从小鸡的入场对话开始。' })
+      }
       const id = crypto.randomUUID()
       const casebookId = input.casebookId ?? CASEBOOK_ID
       const authored = input.playMode === 'casebook'
@@ -228,3 +232,6 @@ export const fireRunRouter = createRouter({
       return { available: true, ...audio }
     }),
 })
+}
+
+export const fireRunRouter = buildFireRunRouter()

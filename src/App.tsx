@@ -1,5 +1,5 @@
 import { Routes, Route } from 'react-router'
-import Home from './pages/GenerativeHome'
+import Home from './pages/ReflectionHome'
 
 export default function App() {
   return (
