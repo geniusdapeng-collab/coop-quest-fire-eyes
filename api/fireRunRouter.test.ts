@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { quoteScene } from '../contracts/pricing'
-import { fireRunRouter } from './fireRunRouter'
+import { buildFireRunRouter, fireRunRouter } from './fireRunRouter'
 import { generateNextScenes } from './generative/director'
 import { makeOfflineScene } from './generative/offline'
 
@@ -13,7 +13,7 @@ vi.mock('./generative/voice', () => ({ warmSpeech: vi.fn() }))
 
 let directory: string
 
-function caller(router = fireRunRouter) {
+function caller(router = buildFireRunRouter(true)) {
   return router.createCaller({ req: new Request('http://localhost'), resHeaders: new Headers() })
 }
 
@@ -35,6 +35,10 @@ afterEach(async () => {
 })
 
 describe('开局、订单和续玩', () => {
+  it('线上旧入口不能绕过新版领款对话创建钱包', async () => {
+    await expect(caller(fireRunRouter).create({})).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  })
+
   it('先提供三件定稿案例，完成后才后台准备下两章', async () => {
     const api = caller()
     const initial = await api.create({ playMode: 'casebook' })

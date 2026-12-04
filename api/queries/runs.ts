@@ -3,12 +3,15 @@ import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { and, eq } from 'drizzle-orm'
 import { fireRuns } from '@db/schema'
+import type { ReflectionState } from '../../contracts/reflection'
 import type { RunPersistence, RunState } from '../../contracts/generative'
 import { env } from '../lib/env'
 import { getDb } from './connection'
 
-interface StoredRun {
-  state: RunState
+type StoredState = RunState | ReflectionState
+
+interface StoredRun<State extends StoredState = StoredState> {
+  state: State
   persistence: RunPersistence
   databaseRevision?: number
 }
@@ -28,9 +31,9 @@ function errorCode(error: unknown): string | undefined {
   return 'cause' in error && error.cause !== error ? errorCode(error.cause) : undefined
 }
 
-async function readLocal(id: string): Promise<RunState | null> {
+async function readLocal(id: string): Promise<StoredState | null> {
   try {
-    const state = JSON.parse(await readFile(localPath(id), 'utf8')) as RunState
+    const state = JSON.parse(await readFile(localPath(id), 'utf8')) as StoredState
     if (state?.id !== id || !Number.isSafeInteger(state.revision) || state.revision < 1) throw new Error('Invalid local run file')
     return state
   } catch (error) {
@@ -39,7 +42,7 @@ async function readLocal(id: string): Promise<RunState | null> {
   }
 }
 
-async function writeLocal(state: RunState): Promise<void> {
+async function writeLocal(state: StoredState): Promise<void> {
   const path = localPath(state.id)
   await mkdir(dirname(path), { recursive: true, mode: 0o700 })
   const tempPath = `${path}.${randomUUID()}.tmp`
@@ -64,13 +67,13 @@ async function readDurable(id: string): Promise<StoredRun | null> {
   }
   const row = await getDb().query.fireRuns.findFirst({ where: eq(fireRuns.id, id) })
   return row ? {
-    state: { ...(row.state as RunState), revision: row.revision },
+    state: { ...(row.state as StoredState), revision: row.revision },
     persistence: 'database',
     databaseRevision: row.revision,
   } : null
 }
 
-export async function findRun(id: string): Promise<StoredRun | null> {
+async function findStoredRun(id: string): Promise<StoredRun | null> {
   if (!safeId.test(id)) throw new Error('Invalid run ID')
   try {
     const durable = await readDurable(id)
@@ -101,7 +104,7 @@ function serializeWrite<T>(id: string, operation: () => Promise<T>): Promise<T> 
   })
 }
 
-async function saveNewDatabaseRun(state: RunState): Promise<void> {
+async function saveNewDatabaseRun(state: StoredState): Promise<void> {
   await getDb().insert(fireRuns).values({
     id: state.id,
     seed: state.seed,
@@ -114,7 +117,7 @@ async function saveNewDatabaseRun(state: RunState): Promise<void> {
   })
 }
 
-async function saveRun(state: RunState, databaseRevision?: number): Promise<StoredRun | null> {
+async function saveRun(state: StoredState, databaseRevision?: number, durable = false): Promise<StoredRun | null> {
   try {
     if (!env.databaseUrl) {
       await writeLocal(state)
@@ -131,29 +134,47 @@ async function saveRun(state: RunState, databaseRevision?: number): Promise<Stor
     return { state, persistence: 'database', databaseRevision: state.revision }
   } catch (error) {
     if (errorCode(error) === 'ER_DUP_ENTRY') return null
+    if (durable) throw error
     return { state, persistence: 'memory', databaseRevision }
   }
 }
 
-export async function insertRun(state: RunState): Promise<RunPersistence> {
+async function insertStoredRun(state: StoredState, durable = false): Promise<RunPersistence> {
   if (!safeId.test(state.id)) throw new Error('Invalid run ID')
   return serializeWrite(state.id, async () => {
     if (runs.has(state.id)) throw new Error('Run ID already exists')
-    const next = await saveRun(structuredClone(state))
+    const next = await saveRun(structuredClone(state), undefined, durable)
     if (!next) throw new Error('Run ID already exists')
     runs.set(state.id, next)
     return next.persistence
   })
 }
 
-export async function updateRun(state: RunState, expectedRevision: number): Promise<RunPersistence | null> {
+async function updateStoredRun(state: StoredState, expectedRevision: number, durable = false): Promise<RunPersistence | null> {
   return serializeWrite(state.id, async () => {
-    const current = await findRun(state.id)
+    const current = durable ? await readDurable(state.id) : await findStoredRun(state.id)
     if (!current || current.state.revision !== expectedRevision) return null
-    const next = await saveRun(structuredClone({ ...state, revision: expectedRevision + 1 }), current.databaseRevision)
+    if (!durable && 'kind' in current.state) return null
+    const next = await saveRun(structuredClone({ ...state, revision: expectedRevision + 1 }), current.databaseRevision, durable)
     if (!next) return null
     runs.set(state.id, next)
     state.revision = next.state.revision
     return next.persistence
   })
 }
+
+export async function findRun(id: string): Promise<StoredRun<RunState> | null> {
+  const saved = await findStoredRun(id)
+  if (!saved || 'kind' in saved.state) return null
+  return { ...saved, state: saved.state }
+}
+
+export async function findReflection(id: string): Promise<ReflectionState | null> {
+  const saved = await readDurable(id)
+  return saved && 'kind' in saved.state && saved.state.kind === 'reflection-v1' ? saved.state : null
+}
+
+export const insertRun = (state: RunState) => insertStoredRun(state)
+export const updateRun = (state: RunState, revision: number) => updateStoredRun(state, revision)
+export const insertReflection = (state: ReflectionState) => insertStoredRun(state, true)
+export const updateReflection = (state: ReflectionState, revision: number) => updateStoredRun(state, revision, true)
