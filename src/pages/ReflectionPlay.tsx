@@ -25,9 +25,9 @@ export function ChickGrowth({ state, earn, busy, act }: {
   </section>
 }
 
-export function ClueCard({ scene, source, returning = false, busy, act, result }: {
+export function ClueCard({ scene, source, returning = false, busy, act, result, completed = false }: {
   scene: ReflectionCase; source: Source; returning?: boolean; busy: boolean; act: ApplyPlay
-  result?: () => void
+  result?: () => void; completed?: boolean
 }) {
   const [flipped, setFlipped] = useState(false)
   const [answer, setAnswer] = useState<string>()
@@ -40,16 +40,17 @@ export function ClueCard({ scene, source, returning = false, busy, act, result }
     setAnswer(id)
     result?.()
   }
-  return <section className={'rf-clue' + (flipped ? ' rf-clue-open' : '')} data-testid="clue-card" data-scene={scene.id}>
+  return <section className={'rf-clue' + (flipped ? ' rf-clue-open' : '')} data-testid="clue-card" data-scene={scene.id} aria-busy={busy}>
     {source !== 'preview' && <strong className="rf-clue-heading">{scene.product.name} · {moneyText(quote.total)}</strong>}
     {!flipped ? <button className="rf-primary rf-clue-flip" type="button" disabled={busy} onClick={() => {
       setFlipped(true)
       trackReflection('card_revealed', { scene: scene.id, source })
     }}><Search size={18}/>{copy.label}</button> : <>
       <p>{copy.hint}</p>
-      <div className="rf-clue-options">{copy.options.map(item => <button type="button" key={item.id} disabled={busy}
+      <div className="rf-clue-options">{copy.options.map(item => <button type="button" key={item.id} disabled={busy || completed}
         className={answer === item.id ? 'rf-primary' : ''} aria-pressed={answer === item.id}
         onClick={() => void compare(item.id)}>{item.label}</button>)}</div>
+      {busy && !selected && <p role="status">小鸡在记这条线索…</p>}
       {selected && <p className="rf-clue-result" data-testid="clue-result" role="status"><Sparkles size={17}/>{selected.reveal}</p>}
     </>}
   </section>
@@ -124,7 +125,7 @@ export function Collection({ state, busy, earn, act, close, notice }: {
         onClick={() => openCard(today.sceneId, 'daily', today.kind === 'letter')}>{today.complete ? '今日已看' : title}</button>
     </section>
     {scene && active && <>{active.letter && <p className="rf-return-context">上次看了「{scene.product.name}」。今天换一种做法，比较留下的是不是同一件事。</p>}<ClueCard key={active.source + ':' + scene.id} scene={scene} source={active.source}
-      returning={active.letter} busy={busy || completed} act={act} result={() => setCompleted(true)}/>
+      returning={active.letter} busy={busy} act={act} completed={completed} result={() => setCompleted(true)}/>
       {completed && <p className="rf-collection-done" role="status">这一面已经收到图鉴。</p>}</>}
     <section className="rf-album">
       <h3><BookOpen size={18}/>第一周相册 <span>{themes.filter(theme => theme.found).length}/4</span></h3>
