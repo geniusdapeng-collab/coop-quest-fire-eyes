@@ -1,6 +1,7 @@
 import type { RunState } from '../../contracts/generative'
+import { REFLECTION_CASES } from '../../contracts/reflection-catalog'
 import {
-  OPENING_BALANCE, POCKETS, POCKET_NAMES, moneyText, type Obligation, type ProposalCard, type Receipt, type ReflectionState,
+  OPENING_BALANCE, POCKETS, POCKET_NAMES, moneyText, transferMoves, type Obligation, type ProposalCard, type Receipt, type ReflectionState,
 } from '../../contracts/reflection'
 
 export const emptyPockets = () => ({ care: 0, future: 0, joy: 0 })
@@ -39,14 +40,21 @@ export function executeProposal(state: ReflectionState, card: ProposalCard, user
     return receipt(state, userId, now, { kind: 'budget', label: '三只钱袋已分配', amount: 0 })
   }
   if (card.kind === 'transfer') {
-    if (card.from === card.to || !Number.isSafeInteger(card.amount) || card.amount <= 0 || wallet.available[card.from] < card.amount) {
+    const moves = transferMoves(card)
+    if (new Set(moves.map(move => move.from)).size !== moves.length ||
+        moves.some(move => move.from === card.to || !Number.isSafeInteger(move.amount) ||
+          move.amount <= 0 || wallet.available[move.from] < move.amount)) {
       throw new Error('Transfer exceeds the selected pocket')
     }
-    wallet.available[card.from] -= card.amount
-    wallet.available[card.to] += card.amount
-    return receipt(state, userId, now, {
-      kind: 'transfer', label: POCKET_NAMES[card.from] + ' → ' + POCKET_NAMES[card.to] + ' ' + moneyText(card.amount), amount: 0,
-    })
+    const amount = moves.reduce((sum, move) => sum + move.amount, 0)
+    if (card.purchase && (state.stage !== 'decision' || card.sceneId !== REFLECTION_CASES[state.sceneIndex]?.id ||
+        amount !== card.purchase.quote.total - wallet.available[card.to])) {
+      throw new Error('Transfer does not match the purchase shortfall')
+    }
+    for (const move of moves) wallet.available[move.from] -= move.amount
+    wallet.available[card.to] += amount
+    const routes = moves.map(move => POCKET_NAMES[move.from] + ' → ' + POCKET_NAMES[card.to] + ' ' + moneyText(move.amount))
+    return receipt(state, userId, now, { kind: 'transfer', label: routes.join('；'), amount: 0 })
   }
   if (state.stage !== 'decision' || !card.sceneId) throw new Error('Choice is not ready')
   const quote = card.quote

@@ -157,6 +157,59 @@ async function playFirst() {
   } finally { await context.close() }
 }
 
+async function previewToWallet() {
+  const context = await browser.newContext({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('response', response => { if (response.url().startsWith(origin) && response.status() >= 400) errors.push(String(response.status())) })
+  try {
+    await page.goto(origin)
+    for (const [label, answer] of [
+      ['翻开私宴价签', '看看在家 ¥0 的半小时'],
+      ['拆开六周私教计划', '先用现有条件走十分钟'],
+      ['猜猜订金之后', '还得留出一笔尾款'],
+    ]) {
+      await page.getByRole('button', { name: label, exact: true }).click()
+      await page.getByRole('button', { name: answer, exact: true }).click()
+      if (label !== '猜猜订金之后') await page.getByRole('button', { name: '再翻一张', exact: true }).click()
+    }
+    await page.getByRole('button', { name: '领 15 万模拟金，继续逛' }).waitFor()
+    await shot(page, 'fast-end-of-preview')
+    await page.getByRole('button', { name: '领 15 万模拟金，继续逛' }).click()
+    await at(page, 'funding')
+    assert.equal(await wallet(page).count(), 0)
+    await press(page, '确认领取', 'budget')
+    await press(page, '确认分法', 'surface')
+    assert.equal(await page.getByTestId('scene').getAttribute('data-scene'), 'world')
+    await press(page, '看购买方案', 'decision')
+    await proposal(page).and(page.locator('[data-kind="transfer"]')).waitFor()
+    assert.match(await proposal(page).innerText(), /长期意愿账户 → 节俭预算 ¥36,000/)
+    await assertWallet(page, 150000)
+    await shot(page, 'fast-transfer-proposal')
+    await press(page, '确认转袋', 'decision')
+    await proposal(page).and(page.locator('[data-kind="choice"]')).waitFor()
+    await assertWallet(page, 150000)
+    await press(page, '取消提案', 'decision')
+    await press(page, '换个办法', 'decision')
+    await page.getByRole('button', { name: '¥2,400 · 周边双人一晚' }).waitFor()
+    await shot(page, 'fast-alternatives-priced')
+    await press(page, '¥0 · 先和家人约一个周末', 'decision')
+    await proposal(page).and(page.locator('[data-kind="choice"]')).waitFor()
+    await press(page, '确认这次决定', 'review')
+    await assertWallet(page, 150000)
+    const bookmark = page.locator('.rf-quick').getByRole('button', { name: '明天再看一面' })
+    await bookmark.waitFor()
+    await shot(page, 'fast-bookmark-visible')
+    await bookmark.click()
+    await page.getByRole('button', { name: '已夹好信封' }).waitFor()
+    await press(page, '下一张价签', 'surface')
+    assert.equal(await page.getByTestId('scene').getAttribute('data-scene'), 'supper')
+    assert.deepEqual(errors, [])
+    result.push({ route: 'preview-to-wallet', transitions: 3, resumedScene: 'world', transferPreservedBalance: true, pricedAlternatives: true, bookmarkVisible: true, errors })
+  } finally { await context.close() }
+}
+
 async function travelAndVision() {
   const { page, context, failures } = await contextFor(390, 844)
   try {
@@ -214,12 +267,11 @@ async function travelAndVision() {
     assert.equal(await page.getByTestId('scene').getAttribute('data-scene'), 'world')
     await skipReasons(page)
     await send(page, '用长期意愿账户买下')
-    assert.equal(await proposal(page).count(), 0)
-    await press(page, '从节俭袋转 ¥36,000')
-    assert.match(await proposal(page).textContent(), /36,000/)
+    await proposal(page).and(page.locator('[data-kind="transfer"]')).waitFor()
+    assert.match(await proposal(page).textContent(), /节俭预算 → 长期意愿账户 ¥36,000/)
     await press(page, '确认转袋', 'decision')
     await assertWallet(page, 143200)
-    await send(page, '用长期意愿账户买下')
+    await proposal(page).and(page.locator('[data-kind="choice"]')).waitFor()
     assert.match(await proposal(page).textContent(), /24,000.*72,000.*96,000/s)
     await press(page, '确认这次决定', 'review')
     await assertWallet(page, 47200)
@@ -287,6 +339,7 @@ try {
   await travelAndVision()
   await desktopAndCompact()
   await playFirst()
+  await previewToWallet()
   const livePassed = models.length >= 3 && models.every(item => /deepseek/i.test(item.model))
     && result[0]?.initialSource === 'model' && result[0]?.visionSource === 'model'
   const receipt = { requiredLiveModel: requireModel, livePassed, at: new Date().toISOString(), origin, results: result, modelResponses: [...new Map(models.map(model => [model.responseId, model])).values()] }

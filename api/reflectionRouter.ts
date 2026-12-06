@@ -124,6 +124,7 @@ export const reflectionRouter = createRouter({
       z.object({ type: z.literal('compare'), sceneId: z.string().max(64), answer: z.string().max(64),
         source: z.enum(['preview', 'case', 'daily', 'album']) }),
       z.object({ type: z.literal('next-preview') }),
+      z.object({ type: z.literal('start-wallet') }),
       z.object({ type: z.literal('equip') }),
       z.object({ type: z.literal('bookmark'), sceneId: z.string().max(64) }),
       z.object({ type: z.literal('finish-album') }),

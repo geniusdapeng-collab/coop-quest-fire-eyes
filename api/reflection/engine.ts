@@ -1,8 +1,8 @@
-import { discoveredCases, visionSample } from '../../contracts/reflection-play'
+import { discoveredCases, FREE_CASES, visionSample } from '../../contracts/reflection-play'
 import { REFLECTION_CASES, offerQuote, reflectionCase } from '../../contracts/reflection-catalog'
 import {
-  CHOICE_NAMES, DEFAULT_POCKETS, OPENING_BALANCE, POCKET_NAMES, POCKETS, moneyText,
-  type Choice, type Dialogue, type Motivation, type Offer, type Pocket, type Proposal, type ReflectionState, type Stage,
+  CHOICE_NAMES, DEFAULT_POCKETS, OPENING_BALANCE, POCKET_NAMES, POCKETS, moneyText, transferMoves,
+  type Dialogue, type Motivation, type Offer, type Pocket, type Proposal, type ReflectionState, type Stage,
 } from '../../contracts/reflection'
 import { option as o, say, short, skipped, understood } from './dialogue'
 import { executeProposal, settleDue } from './wallet'
@@ -74,14 +74,33 @@ function propose(state: ReflectionState, draft: Proposal, now: number, intro = '
     say(state, intro || '三袋合计 ' + moneyText(state.wallet?.unassigned ?? 0) + '。金额在上面的分法卡。', '按卡上的分法记入吗',
       [o('confirm', '确认分法'), o('edit', '调整分法'), o('pause', '先存着')])
   } else if (draft.kind === 'transfer') {
-    say(state, '从' + POCKET_NAMES[draft.from] + '转 ' + moneyText(draft.amount) + ' 到' + POCKET_NAMES[draft.to] + '，整局总额不变。', '确认转袋吗',
-      [o('confirm', '确认转袋'), o('edit', '改转袋方案'), o('cancel', '先不转')])
+    const routes = transferMoves(draft).map(move => POCKET_NAMES[move.from] + ' ' + moneyText(move.amount)).join('、')
+    say(state, routes + ' → ' + POCKET_NAMES[draft.to] + '。转袋后总额不变。', '确认转袋吗',
+      [o('confirm', '确认转袋'), draft.purchase ? o('alternatives', '换个办法') : o('edit', '改转袋方案'), o('cancel', '先不转')])
   } else {
     const charge = pending.kind === 'choice' ? pending.quote : undefined
     const quote = charge ? '，现在 ' + moneyText(charge.now) + (charge.total > charge.now ? '，锁定以后 ' + moneyText(charge.total - charge.now) : '') : '，这次 ¥0'
     say(state, (charge?.label ?? CHOICE_NAMES[draft.choice]) + quote + '。', '按这份决定记下吗',
       [o('confirm', '确认这次决定'), o('edit', '改个选法'), o('cancel', '取消提案')])
   }
+}
+
+function beginFunding(state: ReflectionState, now: number) {
+  const lastPreview = FREE_CASES.at(-1)
+  if (lastPreview && state.play?.preview === FREE_CASES.length - 1 && state.play.findings[lastPreview]) {
+    const index = REFLECTION_CASES.findIndex(scene => scene.id === lastPreview)
+    if (index >= 0) state.sceneIndex = state.openingSceneIndex = index
+  }
+  setStage(state, 'funding')
+  propose(state, { kind: 'grant', amount: OPENING_BALANCE }, now)
+}
+
+export function openFromPreview(state: ReflectionState, now: number) {
+  const lastPreview = FREE_CASES.at(-1)
+  if (!lastPreview || state.play?.preview !== FREE_CASES.length - 1 || !state.play.findings[lastPreview]) return false
+  state.initialMeaning = skipped()
+  beginFunding(state, now)
+  return true
 }
 
 const pocketFor = (text: string): Pocket | undefined => /即时|快乐|joy/.test(text) ? 'joy'
@@ -125,7 +144,6 @@ function parseBudget(text: string) {
 }
 
 function parseTransfer(text: string, control: string): Proposal | undefined {
-  if (control === 'transfer-example') return { kind: 'transfer', from: 'care', to: 'future', amount: 500_000 }
   if (control === 'transfer-trip') return { kind: 'transfer', from: 'care', to: 'future', amount: 3_600_000 }
   if (!/转|挪|留|拨/.test(text) || /[-−－]|负[零〇一二两三四五六七八九十百千万\d]/.test(text)) return
   const explicitSource = text.match(/从(节俭|长期|即时|快乐)/)?.[1]
@@ -141,7 +159,7 @@ function parseTransfer(text: string, control: string): Proposal | undefined {
 
 function alternativeOptions(state: ReflectionState) {
   const offers = currentCase(state)?.alternatives ?? []
-  say(state, '这些方案保留的是不同部分，明细在场景卡。', '先试哪一种',
+  say(state, '看看价格，再挑一种你想试的做法。', '先试哪一种',
     [...offers.map(offer => o('offer:' + offer.id, offer.name)), o('cancel', '回原选项')].slice(0, 3))
 }
 
@@ -149,6 +167,13 @@ function returnFromVision(state: ReflectionState) {
   if (state.vision) state.vision.phase = 'completed'
   setStage(state, 'decision')
   choices(state, '把刚才的小实验带回价签。你也可以按原来的想法选择。')
+}
+
+function nextMainScene(state: ReflectionState) {
+  const opening = state.openingSceneIndex
+  if (opening && state.sceneIndex === opening) return 0
+  const next = state.sceneIndex + 1
+  return next === opening ? next + 1 : next
 }
 
 function goNext(state: ReflectionState, now: number, chosen?: string) {
@@ -159,7 +184,7 @@ function goNext(state: ReflectionState, now: number, chosen?: string) {
     const next = state.challenge.queue.shift()
     index = next ?? state.challenge.returnIndex
     if (next === undefined) state.challenge = undefined
-  } else index = state.sceneIndex + 1
+  } else index = nextMainScene(state)
   state.replay = undefined
   state.chapter += 1
   state.surface = undefined
@@ -212,21 +237,27 @@ function openVision(state: ReflectionState, quick = false) {
     [o('vision-default', '下班还有一点余力'), o('vision-skip', '先留空'), o('back', '回刚才的价签')])
 }
 
-function proposePurchase(state: ReflectionState, offer: Offer, choice: Choice, input: string, now: number) {
+function proposePurchase(state: ReflectionState, offer: Offer, choice: 'buy' | 'alternative', input: string, now: number) {
   const quote = offerQuote(offer)
   const pocket = pocketFor(input) ?? (state.motive?.horizon === 'long' ? 'future' : state.motive?.horizon === 'now' ? 'joy' : 'care')
-  if ((state.wallet?.available[pocket] ?? 0) < quote.total) {
-    const shortage = quote.total - (state.wallet?.available[pocket] ?? 0)
-    const canMoveTrip = offer.id === 'world-trip' && pocket === 'future' && shortage === 3_600_000 && (state.wallet?.available.care ?? 0) >= shortage
-    const amounts = '现在付 ' + moneyText(quote.now) + '，锁定 ' + moneyText(quote.total - quote.now) + '，总共 ' + moneyText(quote.total) + '。'
-    say(state, amounts + POCKET_NAMES[pocket] + '还差 ' + moneyText(shortage) + '。',
-      '你想换个做法，还是先提议转袋', [
-        canMoveTrip ? o('transfer-trip', '从节俭袋转 ¥36,000') : o('transfer-help', '说说如何转袋'),
-        o('alternatives', '看看替代'), o('delay', '先留到明天'),
-      ])
+  const available = state.wallet?.available
+  const shortage = quote.total - (available?.[pocket] ?? 0)
+  if (shortage <= 0) {
+    propose(state, { kind: 'choice', choice, quote, pocket }, now)
     return
   }
-  propose(state, { kind: 'choice', choice, quote, pocket }, now)
+  const [first, second] = POCKETS.filter(from => from !== pocket)
+    .map(from => ({ from, amount: available?.[from] ?? 0 })).sort((a, b) => b.amount - a.amount)
+  if (first.amount + second.amount < shortage) {
+    const availableTotal = (available?.[pocket] ?? 0) + first.amount + second.amount
+    say(state, '总价 ' + moneyText(quote.total) + '，所有钱袋合计还差 ' + moneyText(quote.total - availableTotal) + '。', '要换个办法，还是先放回',
+      [o('alternatives', '换个办法'), o('pass', '放回'), o('delay', '明天再看')])
+    return
+  }
+  const amount = Math.min(first.amount, shortage)
+  propose(state, { kind: 'transfer', from: first.from, to: pocket, amount,
+    additional: amount < shortage ? { from: second.from, amount: shortage - amount } : undefined,
+    purchase: { choice, quote } }, now)
 }
 
 export interface PlayerMessage { id: string; text: string; optionId?: string; proposalId?: string }
@@ -278,7 +309,7 @@ function startChallenge(state: ReflectionState, kind: 'daily' | 'weekly', now: n
   const sequence = kind === 'daily' ? [(day % REFLECTION_CASES.length + REFLECTION_CASES.length) % REFLECTION_CASES.length] : weekly
   const first = sequence[0]
   const returnIndex = state.stage === 'complete' ? REFLECTION_CASES.length
-    : state.stage === 'review' ? state.sceneIndex + 1 : state.sceneIndex
+    : state.stage === 'review' ? nextMainScene(state) : state.sceneIndex
   state.challenge = { kind, returnIndex, queue: sequence.slice(1) }
   goNext(state, now, REFLECTION_CASES[first].id)
 }
@@ -351,7 +382,7 @@ export function advance(state: ReflectionState, message: PlayerMessage, now: num
     if (control.startsWith('replay:')) {
       const previous = state.decisions.find(item => item.receiptId === control.slice(7))
       if (previous && (!previous.revisitAt || previous.revisitAt <= now)) {
-        const previousIndex = state.stage === 'complete' ? REFLECTION_CASES.length : state.stage === 'review' ? state.sceneIndex + 1 : state.sceneIndex
+        const previousIndex = state.stage === 'complete' ? REFLECTION_CASES.length : state.stage === 'review' ? nextMainScene(state) : state.sceneIndex
         goNext(state, now, previous.sceneId)
         state.replay = { previousIndex, recordId: previous.receiptId }
         return
@@ -375,11 +406,13 @@ export function advance(state: ReflectionState, message: PlayerMessage, now: num
       } else if (pending.kind === 'budget') {
         state.chapter = Math.max(state.chapter, 1)
         setStage(state, 'surface')
-        front(state, '三只钱袋已记好。')
+        front(state, state.openingSceneIndex === state.sceneIndex ? '接着刚才翻过的价签。' : '三只钱袋已记好。')
       } else if (pending.kind === 'transfer') {
         if (state.stage === 'vision-budget') {
           setStage(state, 'vision-memory')
           visionPrompt(state, '转袋已记。接下来可以决定这段愿景的记忆范围。')
+        } else if (pending.purchase && pending.sceneId === scene?.id) {
+          propose(state, { kind: 'choice', ...pending.purchase, pocket: pending.to }, now)
         } else if (pending.invest && scene) {
           state.decisions.push({ receiptId: saved.id, sceneId: scene.id, choice: 'invest', label: saved.label, amount: 0, total: 0, at: now })
           if (!state.visited.includes(scene.id)) state.visited.push(scene.id)
@@ -432,8 +465,7 @@ export function advance(state: ReflectionState, message: PlayerMessage, now: num
     if (yes || skip || control === 'open-blank') {
       if (skip || control === 'open-blank' || state.initialMeaning?.status === 'skipped') state.initialMeaning = skipped()
       else state.initialMeaning = { ...state.initialMeaning!, status: 'confirmed' }
-      setStage(state, 'funding')
-      propose(state, { kind: 'grant', amount: OPENING_BALANCE }, now)
+      beginFunding(state, now)
     } else {
       state.initialMeaning = understood(text, ai)
       checkMeaning(state, state.initialMeaning, ai)
@@ -691,6 +723,11 @@ function decisionStep(state: ReflectionState, text: string, control: string, ski
   const scene = currentCase(state)
   if (!scene) return
   if (control === 'vision' || /^(?:我想|去|打开)?(?:生活)?预演/.test(text)) { openVision(state); return }
+  if (control === 'transfer-help' || control === 'transfer-example') {
+    say(state, '要给这张价签补足差额，可以重新看购买方案。也可以自己输入转出的袋、转入的袋和金额。', '想怎么继续',
+      [o('buy', '重新核对购买方案'), o('cancel', '回选择')])
+    return
+  }
   const transfer = parseTransfer(text, control)
   if (transfer?.kind === 'transfer') {
     if ((state.wallet?.available[transfer.from] ?? 0) < transfer.amount) {
@@ -700,9 +737,8 @@ function decisionStep(state: ReflectionState, text: string, control: string, ski
     }
     return
   }
-  if (control === 'transfer-help' || /转|挪|给愿景留|投资长期|长期预留/.test(text)) {
-    say(state, '请给出来源、金额和目标。例如「从节俭袋转五千元到长期袋」。', '想从哪只袋子转',
-      [o('transfer-example', '从节俭袋转 ¥5,000'), o('cancel', '还是回选择')])
+  if (/转|挪|给愿景留|投资长期|长期预留/.test(text)) {
+    say(state, '请说出转出的袋、转入的袋和金额。', '想从哪只袋子转', [o('cancel', '回选择')])
     return
   }
   const alternative = matchingOffer(state, text, control)

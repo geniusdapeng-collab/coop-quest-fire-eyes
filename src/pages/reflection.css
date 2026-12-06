@@ -100,6 +100,7 @@
 .rf-speaker small { margin-inline-start: auto; color: #685276; }
 .rf-proposal { padding: 10px 12px; border: 1px solid #cda962; background: #fffaec; border-radius: 12px; }
 .rf-proposal h2 { display: flex; gap: 6px; align-items: center; font-size: 18px; color: #694517; }
+.rf-transfer-routes { margin: 8px 0; padding-left: 18px; font-size: 13px; line-height: 1.55; }
 .rf-proposal small { color: #634e37; }
 .rf-inline-note { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--subtle); font-size: 12px; }
 .rf-composer { display: grid; gap: 8px; padding: 2px 12px 12px; }
@@ -174,6 +175,7 @@
 .rf-clue-options > button { flex: 1 1 max-content; }
 .rf-preview-actions { display: grid; gap: 7px; }
 .rf-preview-actions .rf-next { display: inline-flex; gap: 7px; align-items: center; justify-content: center; }
+.rf-preview-bridge { margin: 2px 1px 0; font-size: 13px; color: var(--subtle); }
 .rf-preview-actions .rf-text-button { justify-self: center; }
 .rf-clue {
   display: grid;

@@ -4,7 +4,7 @@ import {
 } from '../../contracts/reflection-play'
 import type { ReflectionState } from '../../contracts/reflection'
 import { option as o, say } from './dialogue'
-import { currentCase } from './engine'
+import { currentCase, openFromPreview } from './engine'
 
 export function applyPlay(state: ReflectionState, action: PlayAction, now: number): boolean {
   const day = shanghaiDay(now)
@@ -12,6 +12,9 @@ export function applyPlay(state: ReflectionState, action: PlayAction, now: numbe
   const found = discoveredCases(state)
   const preview = FREE_CASES[play.preview]
   switch (action.type) {
+  case 'start-wallet':
+    if (state.stage !== 'entry' || state.paused || state.wallet || !openFromPreview(state, now)) return false
+    break
   case 'next-preview':
     if (state.stage !== 'entry' || !preview || !found.includes(preview) || play.preview >= FREE_CASES.length - 1) return false
     play.preview += 1
@@ -32,7 +35,10 @@ export function applyPlay(state: ReflectionState, action: PlayAction, now: numbe
     }
     if (action.source === 'preview') {
       const question = scene.id === 'supper' ? '今晚，你更想留下哪一点' : '刚才哪一种做法最贴近你想要的生活'
-      say(state, '这一面已经收到图鉴。你可以继续翻，也可以跟我说说你的选择。', question, [
+      const lead = play.preview === FREE_CASES.length - 1
+        ? '三张发现都在图鉴里。接着这张价签，我们可以聊一句，再领模拟金。'
+        : '这一面已经收到图鉴。你可以继续翻，也可以跟我说说你的选择。'
+      say(state, lead, question, [
         o('object', scene.id === 'supper' ? '想有人帮我安排' : '更想要这件商品'),
         o('feeling', scene.id === 'supper' ? '想留一点安静' : '更想要那种感受'),
         o('skip', '还没想清楚'),

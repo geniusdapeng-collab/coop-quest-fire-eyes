@@ -146,14 +146,12 @@ describe('平行世界对话与模拟钱袋', () => {
     expect(state.scene?.id).toBe('world')
     state = await skipDepth(state)
     state = await say(state, '用长期意愿账户买下')
-    expect(state.proposal).toBeUndefined()
-    expect(state.reply.text).toContain('¥36,000')
-    state = await click(state, 'transfer-trip')
-    expect(state.proposal).toMatchObject({ kind: 'transfer', amount: 3_600_000 })
+    expect(state.proposal).toMatchObject({ kind: 'transfer', from: 'care', to: 'future', amount: 3_600_000 })
+    expect(state.wallet?.available).toEqual(DEFAULT_POCKETS)
     state = await click(state, 'confirm')
     expect(state.wallet?.available).toEqual({ care: 2_400_000, future: 9_600_000, joy: 3_000_000 })
     expect(state.wallet?.paid).toBe(0)
-    state = await say(state, '用长期意愿账户买下')
+    expect(state.proposal).toMatchObject({ kind: 'choice', pocket: 'future', quote: { total: 9_600_000 } })
     state = await click(state, 'confirm')
     expect(state.wallet?.paid).toBe(2_400_000)
     expect(state.obligations).toEqual([expect.objectContaining({ amount: 7_200_000, locked: 7_200_000, dueChapter: 5 })])
@@ -166,6 +164,35 @@ describe('平行世界对话与模拟钱袋', () => {
     expect(state.obligations).toEqual([])
     expect(state.receipts.filter(item => item.kind === 'due')).toHaveLength(1)
     expect(Object.values(state.wallet!.available).reduce((a, b) => a + b, 0)).toBe(5_400_000)
+  })
+
+  it('默认袋不足时按差额从两个正确来源划转，余额不足时不提转袋', async () => {
+    let state = await caller.open(auth)
+    state = await click(state, 'skip')
+    state = await click(state, 'open-blank')
+    state = await click(state, 'confirm')
+    state = await say(state, '节俭二万，长期六万五千，即时六万五千')
+    state = await click(state, 'confirm')
+    state = await nextFromSkip(state)
+    state = await nextFromSkip(state)
+    state = await click(state, 'buy')
+    expect(state.proposal).toMatchObject({ kind: 'transfer', from: 'future', to: 'care', amount: 6_500_000,
+      additional: { from: 'joy', amount: 1_100_000 } })
+    expect(state.wallet?.available).toEqual({ care: 2_000_000, future: 6_500_000, joy: 6_500_000 })
+    const acknowledgement = input(state, undefined, 'confirm')
+    const [first, duplicate] = await Promise.all([caller.send(acknowledgement), caller.send(acknowledgement)])
+    expect(first.wallet?.available).toEqual({ care: 9_600_000, future: 0, joy: 5_400_000 })
+    expect(duplicate.receipts.filter(row => row.kind === 'transfer')).toHaveLength(1)
+    expect(first.wallet?.paid).toBe(0)
+    expect(first.proposal).toMatchObject({ kind: 'choice', pocket: 'care', quote: { total: 9_600_000 } })
+    state = await click(first, 'confirm')
+    state = await say(state, '查看回访')
+    const replay = state.reply.options.find(item => item.id.startsWith('replay:'))!
+    state = await click(state, replay.id)
+    state = await click(state, 'buy')
+    expect(state.proposal).toBeUndefined()
+    expect(state.reply.text).toContain('所有钱袋合计还差 ¥42,000')
+    expect(state.reply.options.map(item => item.id)).toEqual(['alternatives', 'pass', 'delay'])
   })
 
   it('长期意愿请求进预演，暂停后恢复、改七天三幕、选择零元并忘记', async () => {
@@ -272,6 +299,34 @@ describe('平行世界对话与模拟钱袋', () => {
     expect(clean.play?.equipped).toBe(true)
     expect(clean.wallet).toBeUndefined()
     expect(discoveredCases(clean)).toEqual(['supper', 'energy'])
+  })
+
+  it('免费三案结束可直达领款，明确确认后接同一张价签，剩下案件不重不漏', async () => {
+    let state = await caller.open(auth)
+    await expect(play(state, { type: 'start-wallet' })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    for (const [sceneId, answer] of [['supper', 'tea'], ['energy', 'seven-days'], ['world', 'with-tail']]) {
+      state = await play(state, { type: 'compare', sceneId, answer, source: 'preview' })
+      if (sceneId !== 'world') state = await play(state, { type: 'next-preview' })
+    }
+    state = await play(state, { type: 'start-wallet' })
+    expect(state.stage).toBe('funding')
+    expect(state.wallet).toBeUndefined()
+    expect(state.receipts).toEqual([])
+    expect((await caller.get(auth)).stage).toBe('funding')
+    await expect(play(state, { type: 'start-wallet' })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    state = await click(state, 'confirm')
+    expect(state.stage).toBe('budget')
+    state = await click(state, 'confirm')
+    expect(state.scene?.id).toBe('world')
+    expect(discoveredCases(state)).toEqual(['supper', 'energy', 'world'])
+    const order = []
+    while (state.stage !== 'complete') {
+      order.push(state.scene?.id)
+      state = await click(state, 'pass')
+      state = await click(state, 'confirm')
+      state = await click(state, 'skip')
+    }
+    expect(order).toEqual(['world', ...REFLECTION_CASES.map(item => item.id).filter(id => id !== 'world')])
   })
 
   it('过上海午夜才开放信封，四类主题能补齐并查看首周相册，始终不动余额', async () => {

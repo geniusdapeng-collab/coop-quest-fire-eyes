@@ -6,10 +6,10 @@ import {
   type Access, type PendingMessage,
 } from '@/generative/reflection-session'
 import {
-  CHOICE_NAMES, POCKET_NAMES, POCKETS, moneyText,
+  CHOICE_NAMES, POCKET_NAMES, POCKETS, moneyText, transferMoves,
   type Dialogue, type MessageOption, type ProposalCard, type ReflectionView, type Turn,
 } from '@contracts/reflection'
-import { offerQuote, reflectionCase } from '@contracts/reflection-catalog'
+import { offerQuote, reflectionCase, REFLECTION_CASES } from '@contracts/reflection-catalog'
 import { discoveredCases, FREE_CASES, returnCard, visionSample, type PlayAction } from '@contracts/reflection-play'
 import { trackReflection } from '@/generative/reflection-metrics'
 import { ClueCard, Collection, EggNotice, PlayDialog, Preview, type ApplyPlay } from './ReflectionPlay'
@@ -70,7 +70,11 @@ function Proposal({ proposal }: { proposal: ProposalCard }) {
     {proposal.kind === 'budget' && <dl className="rf-quotes">{POCKETS.map(pocket => <div key={pocket}>
       <dt>{POCKET_NAMES[pocket]}</dt><dd>{moneyText(proposal.distribution[pocket])}</dd>
     </div>)}</dl>}
-    {proposal.kind === 'transfer' && <p>{POCKET_NAMES[proposal.from]} → {POCKET_NAMES[proposal.to]} <strong>{moneyText(proposal.amount)}</strong></p>}
+    {proposal.kind === 'transfer' && <>
+      {proposal.purchase && <p>{proposal.purchase.quote.label}总价 <strong>{moneyText(proposal.purchase.quote.total)}</strong>，{POCKET_NAMES[proposal.to]}还差 <strong>{moneyText(transferMoves(proposal).reduce((sum, move) => sum + move.amount, 0))}</strong>。</p>}
+      <ul className="rf-transfer-routes">{transferMoves(proposal).map(move => <li key={move.from}>{POCKET_NAMES[move.from]} → {POCKET_NAMES[proposal.to]} <strong>{moneyText(move.amount)}</strong></li>)}</ul>
+      {proposal.purchase && <p>转好后再核对购买金额。</p>}
+    </>}
     {proposal.kind === 'choice' && <>
       <p>{CHOICE_NAMES[proposal.choice]}{proposal.quote && ' · ' + proposal.quote.label}</p>
       {proposal.quote ? <>
@@ -109,6 +113,7 @@ function CurrentScene({ state, busy, act }: { state: ReflectionView; busy: boole
       {scene.image && <img src={scene.image} alt="" className="rf-hero-photo"/>}
       <div className="rf-hero-shade"/>
       <div className="rf-hero-copy" data-testid="scene" data-scene={scene.id}>
+        {state.chapter === 1 && state.openingSceneIndex === state.sceneIndex && <small>接着刚才的价签</small>}
         <h2>{scene.product.name}</h2><p>{moneyText(quote.total)} <small>模拟总价</small></p>
       </div>
     </section>
@@ -134,7 +139,8 @@ const mainOptionIds: Partial<Record<ReflectionView['stage'], string[]>> = {
 function mainOptions(state: ReflectionView) {
   const options = state.reply.options
   if (state.paused) return options.filter(option => option.id === 'resume')
-  if (state.proposal) return options.filter(option => option.id === 'confirm')
+  if (state.proposal) return options.filter(option => option.id === 'confirm' ||
+    (state.proposal?.kind === 'transfer' && state.proposal.purchase && option.id === 'alternatives'))
   const offers = options.filter(option => option.id.startsWith('offer:'))
   if (offers.length) return offers
   const preferred = mainOptionIds[state.stage]
@@ -454,7 +460,9 @@ export default function ReflectionHome() {
   }
 
   function renderChoice(option: MessageOption, featured = false) {
-    const label = option.id === 'alternatives' ? '换个办法'
+    const offer = option.id.startsWith('offer:') ? state?.scene?.alternatives.find(item => 'offer:' + item.id === option.id) : undefined
+    const label = offer ? moneyText(offerQuote(offer).total) + ' · ' + offer.name
+      : option.id === 'alternatives' ? '换个办法'
       : state?.stage === 'review' && option.id === 'skip' ? '下一张价签' : option.label
     return <button type="button" disabled={waiting} key={option.id} className={featured ? 'rf-primary' : ''}
       onClick={() => void send(option)}>{label}</button>
@@ -489,6 +497,8 @@ export default function ReflectionHome() {
             <span>{outcome ?? last.label}</span>
           </div>}
           {showReply && <DialogueBubble reply={state.reply}/>}
+          {state.proposal?.kind === 'grant' && state.openingSceneIndex !== undefined &&
+            <p className="rf-inline-note">小鸡把「{REFLECTION_CASES[state.openingSceneIndex]?.product.name}」留给你。领好模拟金就接着这张玩。</p>}
           {state.proposal && <Proposal proposal={state.proposal}/>}
           {state.receipts.at(-1)?.kind === 'grant' && state.stage === 'budget' && <p className="rf-inline-note"><CircleCheck size={16}/>15 万模拟金已到账。小鸡提醒你，按自己的节奏节俭地花。</p>}
           {waiting && <p className="rf-inline-note" role="status">小鸡正在回应…</p>}
@@ -496,7 +506,11 @@ export default function ReflectionHome() {
         <div className="rf-composer">
           {notice && !collectionOpen && <p className="rf-notice" role="status">{notice}{pending.current && <button type="button" onClick={() => void send(undefined, true)} disabled={waiting}>重试原消息</button>}</p>}
           <div className="rf-quick" aria-label="快捷回复">{choices.map((option, index) =>
-            renderChoice(option, index === 0 && (choices.length === 1 || !['entry', 'surface', 'decision', 'depth'].includes(state.stage))))}</div>
+            renderChoice(option, index === 0 && (!!state.proposal || choices.length === 1 || !['entry', 'surface', 'decision', 'depth'].includes(state.stage))))}
+            {last && !state.paused && <button type="button" disabled={waiting || !canBookmark}
+              onClick={() => void interact({ type: 'bookmark', sceneId: last.sceneId })}>
+              {canBookmark ? '明天再看一面' : '已夹好信封'}</button>}
+          </div>
           {showInput && <form onSubmit={submit}>
             <label htmlFor="reflection-input" className="rf-sr-only">说说你真正想要什么</label>
             <input ref={input} id="reflection-input" aria-label="说说你想要什么" autoComplete="off" value={draft} maxLength={500}
@@ -508,13 +522,12 @@ export default function ReflectionHome() {
               if (showInput && !draft) setComposeOpen(false)
               else { setComposeOpen(true); requestAnimationFrame(() => input.current?.focus()) }
             }}>{showInput && !draft ? '收起输入' : '自己说'}</button>}
-            {(optional.length > 0 || state.stage === 'entry' || last) && <details key={state.stage + ':' + (state.proposal?.id ?? '')} className="rf-inline-details">
+            {(optional.length > 0 || state.stage === 'entry') && <details key={state.stage + ':' + (state.proposal?.id ?? '')} className="rf-inline-details">
               <summary>更多选项</summary>
               <div className="rf-more-actions">
                 {optional.map(option => renderChoice(option))}
                 {state.stage === 'entry' && <button type="button" disabled={waiting} onClick={() => setDialogueOpen(false)}>回免费价签</button>}
-                {last && <button type="button" disabled={waiting || !canBookmark} onClick={() => void interact({ type: 'bookmark', sceneId: last.sceneId })}>
-                  {canBookmark ? '明天再看一面' : '已夹好信封'}</button>}
+
               </div>
             </details>}
           </div>

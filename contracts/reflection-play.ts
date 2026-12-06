@@ -26,6 +26,7 @@ export interface ReflectionPlay {
 export type PlayAction =
   | { type: 'compare'; sceneId: string; answer: string; source: 'preview' | 'case' | 'daily' | 'album' }
   | { type: 'next-preview' }
+  | { type: 'start-wallet' }
   | { type: 'equip' }
   | { type: 'bookmark'; sceneId: string }
   | { type: 'finish-album' }

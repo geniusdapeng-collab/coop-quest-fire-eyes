@@ -66,6 +66,7 @@ export function Preview({ scene, state, busy, act, onStory, earn }: {
 }) {
   const hasCase = discoveredCases(state).includes(scene.id)
   const step = state.play?.preview ?? 0
+  const last = step === FREE_CASES.length - 1
   return <main className="rf-preview">
     <div className="rf-preview-card">
       <div className="rf-preview-art">
@@ -75,8 +76,11 @@ export function Preview({ scene, state, busy, act, onStory, earn }: {
       <ClueCard key={scene.id} scene={scene} source="preview" busy={busy} act={act} initialAnswer={state.play?.findings[scene.id]}/>
       {hasCase && <div className="rf-preview-actions">
         <ChickGrowth state={state} earn={earn} busy={busy} act={act}/>
-        {step < FREE_CASES.length - 1 && <button type="button" className="rf-primary rf-next" disabled={busy} onClick={() => void act({ type: 'next-preview' })}>再翻一张<ArrowRight size={16}/></button>}
-        <button className={step >= FREE_CASES.length - 1 ? 'rf-primary rf-next' : 'rf-text-button'} type="button" onClick={onStory} disabled={busy}>和小鸡聊聊</button>
+        {last ? <>
+          <p className="rf-preview-bridge">试玩完成。接下来可以用模拟金给刚才这张价签做一次选择。</p>
+          <button type="button" className="rf-primary rf-next" disabled={busy} onClick={() => void act({ type: 'start-wallet' })}>领 15 万模拟金，继续逛<ArrowRight size={16}/></button>
+        </> : <button type="button" className="rf-primary rf-next" disabled={busy} onClick={() => void act({ type: 'next-preview' })}>再翻一张<ArrowRight size={16}/></button>}
+        <button className="rf-text-button" type="button" onClick={onStory} disabled={busy}>和小鸡聊聊</button>
       </div>}
     </div>
   </main>
