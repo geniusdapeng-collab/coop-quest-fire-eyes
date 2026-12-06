@@ -9,7 +9,10 @@ import {
   CHOICE_NAMES, POCKET_NAMES, POCKETS, moneyText,
   type Dialogue, type MessageOption, type ProposalCard, type ReflectionView, type Turn,
 } from '@contracts/reflection'
-import { offerQuote } from '@contracts/reflection-catalog'
+import { offerQuote, reflectionCase } from '@contracts/reflection-catalog'
+import { discoveredCases, FREE_CASES, returnCard, visionSample, type PlayAction } from '@contracts/reflection-play'
+import { trackReflection } from '@/generative/reflection-metrics'
+import { ChickGrowth, ClueCard, Collection, EggNotice, Preview, type ApplyPlay } from './ReflectionPlay'
 import './reflection.css'
 
 const nodes = {
@@ -33,7 +36,7 @@ function DialogueBubble({ reply }: { reply: Dialogue }) {
 function Quotes({ now, future, total }: { now: number; future: number; total: number }) {
   return <dl className="rf-quotes">
     <div><dt>现在付</dt><dd>{moneyText(now)}</dd></div>
-    <div><dt>以后付</dt><dd>{moneyText(future)}</dd></div>
+    <div><dt>后续锁定</dt><dd>{moneyText(future)}</dd></div>
     <div><dt>总承诺</dt><dd>{moneyText(total)}</dd></div>
   </dl>
 }
@@ -94,8 +97,8 @@ function AnimatedBalance({ final, celebration }: { final: number; celebration: b
     <span className="rf-sr-only">{moneyText(final)} 模拟资金已到账</span></strong>
 }
 
-function SceneCard({ state, celebration, stopCelebration }: {
-  state: ReflectionView; celebration: boolean; stopCelebration: () => void
+function SceneCard({ state, celebration, stopCelebration, earn, busy, act }: {
+  state: ReflectionView; celebration: boolean; stopCelebration: () => void; earn: boolean; busy: boolean; act: ApplyPlay
 }) {
   const scene = state.scene
   const vision = state.vision
@@ -129,6 +132,12 @@ function SceneCard({ state, celebration, stopCelebration }: {
         <p>{scene.product.name}</p>
       </div>
     </section>}
+    {scene && state.stage === 'surface' && <ClueCard key={scene.id} scene={scene} source="case" busy={busy} act={act}/>}
+    {scene && state.stage === 'vision-invite' && <section className="rf-panel rf-vision-sample">
+      <small>先看一幕 · ¥0</small>
+      <strong>{visionSample(scene).title}</strong><p>{visionSample(scene).day}</p>
+    </section>}
+    <ChickGrowth state={state} earn={earn} busy={busy} act={act}/>
     {!showVision && <WalletSummary state={state}/>}
     {scene && quote && !showVision && <section className="rf-panel rf-product-facts" aria-label="商品与动机">
       <h2>{scene.product.name}</h2><Quotes now={quote.now} future={quote.total - quote.now} total={quote.total}/>
@@ -184,7 +193,7 @@ function RecordDrawer({ state, history, loadOlder, more, close }: {
           <span>{item.label} · 第 {item.dueChapter} 案</span><strong>{moneyText(item.locked)} 已锁定</strong>
         </li>)}</ul>}
       </details>
-      <details><summary>图鉴与回访 · {state.visited.length} 枚观察蛋</summary>
+      <details><summary>图鉴与回访 · {discoveredCases(state).length} 枚观察蛋</summary>
         {state.decisions.length > 0 ? <ul>{[...state.decisions].reverse().map(item => <li key={item.receiptId}>
           <span>{item.label} · {CHOICE_NAMES[item.choice]}</span><strong>{moneyText(item.total)}</strong>
         </li>)}</ul> : <p>第一次决定之后会在这里出现。</p>}
@@ -214,6 +223,9 @@ export default function ReflectionHome() {
   const [waiting, setWaiting] = useState(false)
   const [initializing, setInitializing] = useState(true)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [collectionOpen, setCollectionOpen] = useState(false)
+  const [dialogueOpen, setDialogueOpen] = useState(false)
+  const [eggToast, setEggToast] = useState(false)
   const [older, setOlder] = useState<Turn[]>([])
   const [more, setMore] = useState<number>()
   const [celebration, setCelebration] = useState(false)
@@ -226,6 +238,9 @@ export default function ReflectionHome() {
   const anchor = useRef<HTMLDivElement>(null)
   const thread = useRef<HTMLDivElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const eggTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const actionLock = useRef(false)
+  const measured = useRef(false)
 
   function sync(next: ReflectionView, entered: Access, animate = false) {
     const adjusted = { ...entered, sessionId: next.id }
@@ -236,6 +251,20 @@ export default function ReflectionHome() {
       if (timer.current) clearTimeout(timer.current)
       timer.current = setTimeout(() => setCelebration(false), 1500)
       playTone('coin')
+    }
+    if (animate && state) {
+      const before = discoveredCases(state).length
+      const after = discoveredCases(next).length
+      if (after > before) {
+        setEggToast(true)
+        if (eggTimer.current) clearTimeout(eggTimer.current)
+        eggTimer.current = setTimeout(() => setEggToast(false), 3200)
+        if (before < 2 && after >= 2) trackReflection('accessory_unlocked')
+        if (next.wallet?.grantReceipt === state.wallet?.grantReceipt) playTone('coin')
+      }
+      if (state.stage !== next.stage) trackReflection('stage_entered', { stage: next.stage, scene: next.scene?.id })
+      if (next.wallet?.grantReceipt && next.wallet.grantReceipt !== state.wallet?.grantReceipt) trackReflection('grant_committed')
+      if (state.decisions.length < next.decisions.length) trackReflection('decision_committed', { scene: next.scene?.id, outcome: next.decisions.at(-1)?.choice })
     }
     setState(next)
     setOlder([])
@@ -251,6 +280,11 @@ export default function ReflectionHome() {
       const next = await client.reflection.open.mutate({ ...entered, legacyRunId: fresh ? undefined : legacyRunId(),
         previousSessionId: fresh ? access.sessionId : undefined })
       sync(next, entered)
+      if (fresh) setDialogueOpen(false)
+      if (!measured.current) {
+        measured.current = true
+        trackReflection('entry_ready', { stage: next.stage })
+      }
       setDraft(draftFor(next.id))
     } catch {
       setNotice('暂时没能打开小鸡的对话。可以重试。')
@@ -261,16 +295,43 @@ export default function ReflectionHome() {
   }
 
   useEffect(() => {
-    if (!started.current) { started.current = true; void openSession(access) }
-    return () => { if (timer.current) clearTimeout(timer.current) }
+    if (!started.current) {
+      started.current = true
+      trackReflection('session_start')
+      void openSession(access)
+    }
+    return () => {
+      if (timer.current) clearTimeout(timer.current)
+      if (eggTimer.current) clearTimeout(eggTimer.current)
+    }
   // A tab opens its conversation only once. Later sessions are explicit.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
+    if (eggToast) trackReflection('egg_visible', { scene: state?.scene?.id ?? FREE_CASES[state?.play?.preview ?? 0] })
+  }, [eggToast, state && discoveredCases(state).length])
+
+  useEffect(() => {
     if (!follow) return
     if (thread.current) thread.current.scrollTop = thread.current.scrollHeight
   }, [state?.revision, waiting, follow])
+
+  useEffect(() => {
+    function onVisibility() {
+      if (document.hidden) { trackReflection('page_hidden'); return }
+      trackReflection('page_resume')
+      if (loading.current || actionLock.current || !state) return
+      void client.reflection.get.mutate(access).then(next => {
+        setState(current => current && current.id === next.id && current.revision === next.revision
+          ? { ...current, playDay: next.playDay } : current)
+      }).catch(() => {
+        // Refreshing an already open day is optional; gameplay requests can retry.
+      })
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [access, client, !!state])
 
   const changeDraft = (text: string) => {
     setDraft(text)
@@ -301,8 +362,39 @@ export default function ReflectionHome() {
 
   const openArchive = () => { setHistoryOpen(true) }
 
+  async function interact(action: PlayAction) {
+    if (!state || actionLock.current || loading.current) return false
+    actionLock.current = true
+    setWaiting(true)
+    setNotice('')
+    try {
+      const next = await client.reflection.play.mutate({ ...access, action, expectedRevision: state.revision })
+      sync(next, access, true)
+      if (action.type === 'compare') {
+        trackReflection('alternatives_compared', { scene: action.sceneId, source: action.source })
+        if (action.source === 'daily') trackReflection('revisit_card_completed', { scene: action.sceneId })
+      }
+      if (action.type === 'equip') trackReflection('accessory_equipped')
+      if (action.type === 'bookmark') trackReflection('revisit_bookmarked', { scene: action.sceneId })
+      if (action.type === 'finish-album') trackReflection('album_completed')
+      return true
+    } catch {
+      try {
+        const current = await client.reflection.get.mutate(access)
+        sync(current, access, true)
+      } catch {
+        // A retry starts from the last readable state and never posts a financial action.
+      }
+      setNotice('这张价签刚才没有更新。请核对后再点一次。')
+      return false
+    } finally {
+      actionLock.current = false
+      setWaiting(false)
+    }
+  }
+
   async function send(next?: MessageOption, retry = false) {
-    if (!state || waiting || loading.current) return
+    if (!state || actionLock.current || loading.current) return
     if (next?.id === 'history') openArchive()
     const text = next ? '' : draft.trim()
     if (!retry && !text && !next) return
@@ -312,6 +404,8 @@ export default function ReflectionHome() {
     }
     if (!request) return
     pending.current = request
+    actionLock.current = true
+    const sentAt = performance.now()
     setWaiting(true)
     setFollow(true)
     setNotice('')
@@ -320,6 +414,8 @@ export default function ReflectionHome() {
       pending.current = undefined
       if (request.text) changeDraft('')
       sync(result, access, true)
+      trackReflection('dialogue_resolved', { stage: result.stage, source: result.reply.source, waitMs: Math.round(performance.now() - sentAt) })
+      if (!state.stage.startsWith('vision-') && result.stage === 'vision-invite') trackReflection('vision_opened', { scene: result.scene?.id })
       if (result.restartRequested) {
         await openSession({ browserKey: access.browserKey, sessionId: crypto.randomUUID() }, true)
       }
@@ -342,6 +438,7 @@ export default function ReflectionHome() {
         setNotice('暂时未能回读。输入保留，可以重试。')
       }
     } finally {
+      actionLock.current = false
       setWaiting(false)
     }
   }
@@ -360,6 +457,17 @@ export default function ReflectionHome() {
     void send()
   }
 
+  const preview = state?.stage === 'entry' && !dialogueOpen ? reflectionCase(FREE_CASES[state.play?.preview ?? 0]) : undefined
+  const letterReady = state && returnCard(state, state.playDay).kind === 'letter'
+  const last = state?.stage === 'review' ? state.decisions.at(-1) : undefined
+  const outcome = last && state?.scene
+    ? last.choice === 'alternative' ? state.scene.alternatives.find(item => item.name === last.label)?.detail ?? last.label
+      : last.choice === 'buy' ? state.scene.product.detail
+      : last.choice === 'delay' ? '这张报价已留待下次比较。'
+      : last.choice === 'invest' ? '给长期意愿留了一笔，本局总额没变。'
+      : '商品放回了，模拟资金留在钱袋。'
+    : undefined
+
   return <div className="rf-app">
     <header className="rf-top">
       <div className="rf-brand"><span><Eye size={20}/></span><strong>火眼金睛</strong></div>
@@ -368,16 +476,20 @@ export default function ReflectionHome() {
           if (muted) { setMuted(false); playTone('hello', true) }
           else setMuted(true)
         }}>{muted ? <VolumeX size={18}/> : <Volume2 size={18}/>}</button>
-        <button type="button" onClick={openArchive} disabled={!state}><BookOpen size={18}/>记录</button>
+        <button type="button" onClick={() => { setNotice(''); setCollectionOpen(true) }} disabled={!state}><Egg size={18}/>{letterReady ? '信封待开' : '图鉴'}</button>
+        <button type="button" onClick={openArchive} disabled={!state} aria-label="记录"><BookOpen size={18}/><span className="rf-record-label">记录</span></button>
       </div>
     </header>
     {!state ? <main className="rf-loading">
       <img src="/products/splash-chick.webp" alt="抱着钱袋的小鸡" width="120" height="120"/>
       <h1>火眼金睛</h1>
-      {initializing ? <p role="status">小鸡正在准备第一句话…</p> : <><p role="alert">{notice}</p>
+      {initializing ? <p role="status">小鸡正在摆好第一张价签…</p> : <><p role="alert">{notice}</p>
         <button className="rf-primary" type="button" onClick={() => void openSession(access)}>重试</button></>}
-    </main> : <main className="rf-layout">
-      <SceneCard state={state} celebration={celebration} stopCelebration={() => setCelebration(false)} />
+    </main> : preview ? <>
+      <Preview scene={preview} state={state} busy={waiting} act={interact} onStory={() => setDialogueOpen(true)} earn={eggToast}/>
+      {notice && !collectionOpen && <p className="rf-play-notice" role="alert">{notice}</p>}
+    </> : <main className="rf-layout">
+      <SceneCard state={state} celebration={celebration} stopCelebration={() => setCelebration(false)} earn={eggToast} busy={waiting} act={interact} />
       <section className="rf-conversation" aria-label="与角色继续对话" data-stage={state.stage}>
         <header><span className="rf-kicker">{nodes[state.stage]}</span><small>{state.paused ? '已暂停' : state.challenge ? (state.challenge.kind === 'daily' ? '今日一案' : '本周组合案') : state.chapter > 0 ? '第 ' + state.chapter + ' 案' : '平行世界'}</small></header>
         <div className="rf-thread" role="log" aria-live="polite" ref={thread} onScroll={event => {
@@ -398,9 +510,18 @@ export default function ReflectionHome() {
           setFollow(true); anchor.current?.scrollIntoView({ block: 'nearest' })
         }}><ArrowDown size={15}/>回到最新</button>}
         <div className="rf-composer">
-          {notice && <p className="rf-notice" role="status">{notice}{pending.current && <button type="button" onClick={() => void send(undefined, true)} disabled={waiting}>重试原消息</button>}</p>}
+          {last && <div className="rf-outcome">
+            <span>本次支出 <strong>{moneyText(last.amount)}</strong></span>
+            <span className="rf-outcome-summary">{outcome ?? last.label}</span>
+            <button type="button" disabled={waiting || state.play?.bookmark?.sceneId === last.sceneId} onClick={() => void interact({ type: 'bookmark', sceneId: last.sceneId })}>
+              {state.play?.bookmark?.sceneId === last.sceneId ? '已夹好信封' : '明天再看一面'}
+            </button>
+          </div>}
+          {notice && !collectionOpen && <p className="rf-notice" role="status">{notice}{pending.current && <button type="button" onClick={() => void send(undefined, true)} disabled={waiting}>重试原消息</button>}</p>}
           <div className="rf-quick" aria-label="快捷回复">{state.reply.options.map(option => <button type="button"
-            disabled={waiting} key={option.id} className={option.id === 'confirm' ? 'rf-primary' : ''} onClick={() => void send(option)}>{option.label}</button>)}</div>
+            disabled={waiting} key={option.id} className={option.id === 'confirm' || option.id === 'direct' || option.id === 'vision-quick'
+              || (state.stage === 'review' && ['skip', 'next'].includes(option.id)) ? 'rf-primary' : ''} onClick={() => void send(option)}>{state.stage === 'review' && option.id === 'skip' ? '下一张价签' : option.label}</button>)}</div>
+          {state.stage === 'entry' && <button className="rf-quiet" type="button" disabled={waiting} onClick={() => setDialogueOpen(false)}>回免费价签</button>}
           <form onSubmit={submit}>
             <label htmlFor="reflection-input" className="rf-sr-only">说说你真正想要什么</label>
             <input id="reflection-input" aria-label="说说你想要什么" autoComplete="off" value={draft} maxLength={500}
@@ -411,6 +532,9 @@ export default function ReflectionHome() {
         </div>
       </section>
     </main>}
+    {eggToast && state && !collectionOpen && !preview && <EggNotice amount={discoveredCases(state).length}/>}
+    {collectionOpen && state && <Collection state={state} busy={waiting} earn={eggToast} act={interact}
+      notice={notice} close={() => { setNotice(''); setCollectionOpen(false) }}/>}
     {historyOpen && state && <RecordDrawer state={state} history={[...older, ...state.recent]} close={() => setHistoryOpen(false)} loadOlder={() => void loadOlder()} more={!!more}/>}
   </div>
 }

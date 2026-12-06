@@ -1,3 +1,4 @@
+import { discoveredCases, visionSample } from '../../contracts/reflection-play'
 import { REFLECTION_CASES, offerQuote, reflectionCase } from '../../contracts/reflection-catalog'
 import {
   CHOICE_NAMES, DEFAULT_POCKETS, OPENING_BALANCE, POCKET_NAMES, POCKETS, moneyText,
@@ -35,7 +36,7 @@ function front(state: ReflectionState, lead?: string) {
   if (!scene) return
   const prior = state.memory?.summary
   say(state, (lead ?? '') + scene.product.name + '，总价 ' + moneyText(offerQuote(scene.product).total) + '。' + (prior ? '你之前留过「' + short(prior, 15) + '」。' : ''),
-    '这笔钱，你最想买到哪一部分', [o('product', '就想了解这件'), o('terms', '先看交易条款'), o('skip', '跳过原因')])
+    '这笔钱，你最想买到哪一部分', [o('direct', '直接看怎么选'), o('product', '就想了解这件'), o('terms', '先看交易条款'), o('skip', '跳过原因')])
 }
 
 export function createReflection(id: string, ownerHash: string): ReflectionState {
@@ -190,8 +191,21 @@ function planFor(state: ReflectionState) {
   }
 }
 
-function openVision(state: ReflectionState) {
+function openVision(state: ReflectionState, quick = false) {
   state.vision = { phase: 'clarifying', sourceStart: state.history.length }
+  const scene = currentCase(state)
+  if (quick && scene) {
+    const sample = visionSample(scene)
+    state.vision.title = sample.title
+    state.vision.routine = sample.day
+    state.vision.resources = { existing: sample.existing, paid: '可比较原商品提供的服务', optional: '按自己的节奏再试' }
+    planFor(state)
+    state.vision.acts!.evening = sample.day
+    state.vision.phase = 'preview'
+    setStage(state, 'vision-preview')
+    visionPrompt(state, '小鸡带来一个零元的生活片段。你可以改一幕，也可以直接回价签。')
+    return
+  }
   setStage(state, 'vision-name')
   say(state, '欢迎来生活预演所。可以只想象，不需要购买。', '给你想过的那种日子取个名字',
     [o('vision-default', '下班还有一点余力'), o('vision-skip', '先留空'), o('back', '回刚才的价签')])
@@ -203,7 +217,8 @@ function proposePurchase(state: ReflectionState, offer: Offer, choice: Choice, i
   if ((state.wallet?.available[pocket] ?? 0) < quote.total) {
     const shortage = quote.total - (state.wallet?.available[pocket] ?? 0)
     const canMoveTrip = offer.id === 'world-trip' && pocket === 'future' && shortage === 3_600_000 && (state.wallet?.available.care ?? 0) >= shortage
-    say(state, '这份总承诺是 ' + moneyText(quote.total) + '。' + POCKET_NAMES[pocket] + '还差 ' + moneyText(shortage) + '。',
+    const amounts = '现在付 ' + moneyText(quote.now) + '，锁定 ' + moneyText(quote.total - quote.now) + '，总共 ' + moneyText(quote.total) + '。'
+    say(state, amounts + POCKET_NAMES[pocket] + '还差 ' + moneyText(shortage) + '。',
       '你想换个做法，还是先提议转袋', [
         canMoveTrip ? o('transfer-trip', '从节俭袋转 ¥36,000') : o('transfer-help', '说说如何转袋'),
         o('alternatives', '看看替代'), o('delay', '先留到明天'),
@@ -248,7 +263,7 @@ function startChallenge(state: ReflectionState, kind: 'daily' | 'weekly', now: n
     resumeStage(state, now, '先完成手上这个副本，再开另一组。')
     return
   }
-  if (kind === 'weekly' && state.visited.length < 4) {
+  if (kind === 'weekly' && discoveredCases(state).length < 4) {
     say(state, '先调查四种不同的交易，就能打开一组本周案例。', '先做一张今天的小案吗',
       [o('daily', '打开今日一案'), o('return', '回当前进度')])
     return
@@ -372,8 +387,8 @@ export function advance(state: ReflectionState, message: PlayerMessage, now: num
         } else choices(state, '转袋已记。下单需另行确认。')
       } else {
         setStage(state, 'review')
-        say(state, saved.label + (saved.amount < 0 ? '，已记支出 ' + moneyText(-saved.amount) : '，这次 ¥0') + '。', '这次选择贴近你真正想要的东西吗',
-          [o('review-yes', '贴近了'), o('review-part', '只有一部分'), o('skip', '跳过复盘')])
+        say(state, saved.label + (saved.amount < 0 ? '，已记支出 ' + moneyText(-saved.amount) : '，这次 ¥0') + '。', '想再翻一张，还是聊聊这一笔',
+          [o('skip', '下一张价签'), o('review-yes', '聊聊这一笔'), o('review-part', '只有一部分')])
       }
       return
     }
@@ -436,6 +451,11 @@ export function advance(state: ReflectionState, message: PlayerMessage, now: num
     return
   }
   case 'surface':
+    if (control === 'direct') {
+      setStage(state, 'decision')
+      choices(state)
+      return
+    }
     state.surface = skip ? undefined : control === 'product' ? scene?.product.name : short(text, 64)
     setStage(state, 'depth')
     if (skip) {
@@ -467,7 +487,7 @@ export function advance(state: ReflectionState, message: PlayerMessage, now: num
       if (state.motive.horizon === 'long' || state.motive.tags.includes('长期意愿')) {
         setStage(state, 'vision-invite')
         say(state, '你刚才说的「' + short(state.motive.summary, 29) + '」可以先在生活里试一小步。', '要去生活预演所吗',
-          [o('vision', '去生活预演所'), o('decide', '先回价签'), o('skip', '跳过预演')])
+          [o('vision-quick', '先试零元一幕'), o('vision', '去生活预演所'), o('decide', '先回价签')])
       } else {
         setStage(state, 'decision')
         choices(state)
@@ -478,6 +498,7 @@ export function advance(state: ReflectionState, message: PlayerMessage, now: num
     }
     return
   case 'vision-invite':
+    if (control === 'vision-quick') { openVision(state, true); return }
     if (control === 'vision' || yes || /去|愿意|试试|预演/.test(text) && !skip && !/不去|先不/.test(text)) openVision(state)
     else { setStage(state, 'decision'); choices(state) }
     return
@@ -495,7 +516,10 @@ export function advance(state: ReflectionState, message: PlayerMessage, now: num
     return
   case 'review':
     if (skip || control === 'next' || /^(?:下一案|接着逛|继续)[。！!]*$/u.test(text)) goNext(state, now)
-    else if (control === 'settle' || /^(?:结算|结束本局)[。！!]*$/u.test(text)) {
+    else if (control === 'review-yes') {
+      say(state, '想把哪一部分留给以后？也可以现在就接着逛。', '你想留下一句什么',
+        [o('next', '下一张价签'), o('review-part', '只有一部分'), o('archive', '回看决定')])
+    } else if (control === 'settle' || /^(?:结算|结束本局)[。！!]*$/u.test(text)) {
       setStage(state, 'complete')
       resumeStage(state, now)
     } else {
@@ -545,8 +569,8 @@ function resumeStage(state: ReflectionState, now: number, lead?: string) {
   } else if (state.stage.startsWith('vision-') && state.vision) {
     visionPrompt(state)
   } else if (state.stage === 'review') {
-    say(state, lead ?? '刚才的决定保存在账本。', '这次选择贴近你想要的吗',
-      [o('review-yes', '贴近了'), o('review-part', '只有一部分'), o('skip', '跳过复盘')])
+    say(state, lead ?? '刚才的决定保存在账本。', '想再翻一张，还是聊聊这一笔',
+      [o('skip', '下一张价签'), o('review-yes', '聊聊这一笔'), o('review-part', '只有一部分')])
   } else if (state.stage === 'complete') {
     say(state, '账本已整理。你可以比较过去的决定。', '想从哪笔开始',
       [o('history', '查看账本'), o('archive', '查看回访'), o('start-new', '开始新一局')])

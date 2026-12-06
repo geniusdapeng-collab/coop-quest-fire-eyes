@@ -1,11 +1,11 @@
 {
   "name": "coop-quest-fire-eyes",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && esbuild api/boot.ts --platform=node --bundle --format=esm --outdir=dist --external:sherpa-onnx-node --external:sherpa-onnx-linux-x64 --banner:js=\"import { createRequire } from 'module';const require = createRequire(import.meta.url);\" && mkdir -p dist/node_modules && cp -r node_modules/sherpa-onnx-node node_modules/sherpa-onnx-linux-x64 dist/node_modules/",
+    "build": "vite build && esbuild api/boot.ts --platform=node --bundle --format=esm --outdir=dist --external:sherpa-onnx-node --external:sherpa-onnx-linux-x64 --banner:js=\"import { createRequire } from 'module';const require = createRequire(import.meta.url);\" && node scripts/copy-native-audio.mjs",
     "check": "tsc -b",
     "preview": "vite preview",
     "test": "vitest run",

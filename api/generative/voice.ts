@@ -3,18 +3,26 @@ import { readFile, unlink } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { resolve } from 'node:path'
-import sherpa_onnx from 'sherpa-onnx-node'
+import type { OfflineTts } from 'sherpa-onnx-node'
 import { getPersona } from '../../contracts/personas'
 import type { RoleEmotion } from '../../contracts/generative'
 
 const MODEL_DIR = process.env.SHERPA_ONNX_ZH_LL_DIR || resolve('models/sherpa-onnx-vits-zh-ll')
 const execFileAsync = promisify(execFile)
-let tts: InstanceType<typeof sherpa_onnx.OfflineTts> | null = null
+type Sherpa = typeof import('sherpa-onnx-node')['default']
+let tts: OfflineTts | null = null
+let nativeModule: Promise<Sherpa | undefined> | undefined
 let edgeAvailable: Promise<boolean> | null = null
 let queue: Promise<unknown> = Promise.resolve()
 
 function sherpaAvailable(): boolean {
   return existsSync(resolve(MODEL_DIR, 'model.onnx')) && existsSync(resolve(MODEL_DIR, 'tokens.txt')) && existsSync(resolve(MODEL_DIR, 'lexicon.txt'))
+}
+
+async function loadSherpa(): Promise<Sherpa | undefined> {
+  if (!sherpaAvailable()) return undefined
+  nativeModule ??= import('sherpa-onnx-node').then(module => module.default).catch(() => undefined)
+  return nativeModule
 }
 
 function canUseEdgeTts(): Promise<boolean> {
@@ -27,7 +35,7 @@ function canUseEdgeTts(): Promise<boolean> {
 export async function voiceStatus(): Promise<{ available: boolean; engine: string }> {
   const edge = await canUseEdgeTts()
   if (edge) return { available: true, engine: 'edge-tts-neural' }
-  if (sherpaAvailable()) return { available: true, engine: 'sherpa-onnx-vits-zh-ll' }
+  if (await loadSherpa()) return { available: true, engine: 'sherpa-onnx-vits-zh-ll' }
   return { available: false, engine: 'web-speech-fallback' }
 }
 
@@ -37,9 +45,8 @@ function speakerId(roleId: string): number {
   return index >= 0 ? index % 5 : Math.abs(roleId.split('').reduce((sum, char) => sum + char.charCodeAt(0), 0)) % 5
 }
 
-function createTts(): InstanceType<typeof sherpa_onnx.OfflineTts> {
-  if (!sherpaAvailable()) throw new Error('Offline Chinese voice model is not installed')
-  tts ??= new sherpa_onnx.OfflineTts({
+function createTts(sherpa: Sherpa): OfflineTts {
+  tts ??= new sherpa.OfflineTts({
     model: {
       vits: {
         model: resolve(MODEL_DIR, 'model.onnx'),
@@ -92,11 +99,13 @@ async function synthesizeEdge(text: string, roleId: string, emotion: RoleEmotion
 }
 
 async function synthesizeSherpa(text: string, roleId: string): Promise<{ audioBase64: string; format: 'wav'; engine: string }> {
+  const sherpa = await loadSherpa()
+  if (!sherpa) throw new Error('Offline Chinese voice model or its native runtime is unavailable')
   const persona = getPersona(roleId)
-  const generationConfig = new sherpa_onnx.GenerationConfig({ sid: speakerId(roleId), speed: persona.voice.rate, silenceScale: 0.2 })
-  const audio = createTts().generate({ text, generationConfig })
+  const generationConfig = new sherpa.GenerationConfig({ sid: speakerId(roleId), speed: persona.voice.rate, silenceScale: 0.2 })
+  const audio = createTts(sherpa).generate({ text, generationConfig })
   const filename = `/tmp/fire-voice-${crypto.randomUUID()}.wav`
-  sherpa_onnx.writeWave(filename, { samples: audio.samples, sampleRate: audio.sampleRate })
+  sherpa.writeWave(filename, { samples: audio.samples, sampleRate: audio.sampleRate })
   const data = await readFile(filename)
   await unlink(filename)
   return { audioBase64: data.toString('base64'), format: 'wav', engine: 'sherpa-onnx-vits-zh-ll' }
