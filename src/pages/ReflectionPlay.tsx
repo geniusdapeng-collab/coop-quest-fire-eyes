@@ -25,13 +25,14 @@ export function ChickGrowth({ state, earn, busy, act }: {
   </section>
 }
 
-export function ClueCard({ scene, source, returning = false, busy, act, result, completed = false }: {
+export function ClueCard({ scene, source, returning = false, busy, act, result, initialAnswer, startOpen = false, completed = false }: {
   scene: ReflectionCase; source: Source; returning?: boolean; busy: boolean; act: ApplyPlay
-  result?: () => void; completed?: boolean
+  result?: () => void; initialAnswer?: string; startOpen?: boolean; completed?: boolean
 }) {
-  const [flipped, setFlipped] = useState(false)
-  const [answer, setAnswer] = useState<string>()
   const copy = caseClue(scene, returning)
+  const saved = copy.options.find(item => item.id === initialAnswer)?.id
+  const [flipped, setFlipped] = useState(startOpen || !!saved)
+  const [answer, setAnswer] = useState(saved)
   const selected = copy.options.find(item => item.id === answer)
   const quote = offerQuote(scene.product)
 
@@ -46,12 +47,16 @@ export function ClueCard({ scene, source, returning = false, busy, act, result, 
       setFlipped(true)
       trackReflection('card_revealed', { scene: scene.id, source })
     }}><Search size={18}/>{copy.label}</button> : <>
-      <p>{copy.hint}</p>
-      <div className="rf-clue-options">{copy.options.map(item => <button type="button" key={item.id} disabled={busy || completed}
-        className={answer === item.id ? 'rf-primary' : ''} aria-pressed={answer === item.id}
-        onClick={() => void compare(item.id)}>{item.label}</button>)}</div>
-      {busy && !selected && <p role="status">小鸡在记这条线索…</p>}
+      {!selected && <p>{copy.hint}</p>}
       {selected && <p className="rf-clue-result" data-testid="clue-result" role="status"><Sparkles size={17}/>{selected.reveal}</p>}
+      {!selected && <div className="rf-clue-options">{copy.options.map(item => <button type="button" key={item.id} disabled={busy || completed}
+        onClick={() => void compare(item.id)}>{item.label}</button>)}</div>}
+      {selected && !completed && <details className="rf-inline-details">
+        <summary>换一个看看</summary>
+        <div className="rf-clue-options">{copy.options.filter(item => item.id !== answer).map(item => <button type="button" key={item.id}
+          disabled={busy} onClick={() => void compare(item.id)}>{item.label}</button>)}</div>
+      </details>}
+      {busy && !selected && <p role="status">小鸡在记这条线索…</p>}
     </>}
   </section>
 }
@@ -61,23 +66,27 @@ export function Preview({ scene, state, busy, act, onStory, earn }: {
 }) {
   const hasCase = discoveredCases(state).includes(scene.id)
   const step = state.play?.preview ?? 0
+  const last = step === FREE_CASES.length - 1
   return <main className="rf-preview">
     <div className="rf-preview-card">
       <div className="rf-preview-art">
         {scene.image && <img className="rf-preview-photo" src={scene.image} alt="" fetchPriority="high"/>}
         <div><small>{scene.category} · 免费试玩</small><h1>{scene.title}</h1><p>{scene.product.name} · {moneyText(offerQuote(scene.product).total)}</p></div>
       </div>
-      <ClueCard key={scene.id} scene={scene} source="preview" busy={busy} act={act}/>
-      <ChickGrowth state={state} earn={earn} busy={busy} act={act}/>
-      <div className="rf-preview-actions">
-        {hasCase && step < FREE_CASES.length - 1 && <button type="button" className="rf-primary" disabled={busy} onClick={() => void act({ type: 'next-preview' })}>再翻一张<ArrowRight size={16}/></button>}
-        <button className={hasCase && step >= FREE_CASES.length - 1 ? 'rf-primary' : ''} type="button" onClick={onStory} disabled={busy}>和小鸡聊聊</button>
-      </div>
+      <ClueCard key={scene.id} scene={scene} source="preview" busy={busy} act={act} initialAnswer={state.play?.findings[scene.id]}/>
+      {hasCase && <div className="rf-preview-actions">
+        <ChickGrowth state={state} earn={earn} busy={busy} act={act}/>
+        {last ? <>
+          <p className="rf-preview-bridge">试玩完成。接下来可以用模拟金给刚才这张价签做一次选择。</p>
+          <button type="button" className="rf-primary rf-next" disabled={busy} onClick={() => void act({ type: 'start-wallet' })}>领 15 万模拟金，继续逛<ArrowRight size={16}/></button>
+        </> : <button type="button" className="rf-primary rf-next" disabled={busy} onClick={() => void act({ type: 'next-preview' })}>再翻一张<ArrowRight size={16}/></button>}
+        <button className="rf-text-button" type="button" onClick={onStory} disabled={busy}>和小鸡聊聊</button>
+      </div>}
     </div>
   </main>
 }
 
-export function PlayDialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function PlayDialog({ title, children, onClose, closeLabel = '关闭图鉴' }: { title: string; children: ReactNode; onClose: () => void; closeLabel?: string }) {
   const node = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = node.current
@@ -88,7 +97,7 @@ export function PlayDialog({ title, children, onClose }: { title: string; childr
     event.preventDefault()
     onClose()
   }}>
-    <header><h2>{title}</h2><button type="button" onClick={onClose} aria-label="关闭图鉴"><X size={20}/></button></header>
+    <header><h2>{title}</h2><button type="button" onClick={onClose} aria-label={closeLabel}><X size={20}/></button></header>
     {children}
   </dialog>
 }

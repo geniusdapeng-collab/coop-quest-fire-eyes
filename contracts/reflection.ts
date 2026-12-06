@@ -61,10 +61,20 @@ export interface ReflectionCase {
   product: Offer; alternatives: Offer[]; comparison: string; question: string; motives: string[]
 }
 
+export interface TransferMove { from: Pocket; amount: number }
+export interface TransferProposal extends TransferMove {
+  kind: 'transfer'; to: Pocket; invest?: boolean; additional?: TransferMove
+  purchase?: { choice: 'buy' | 'alternative'; quote: PriceQuote }
+}
+export function transferMoves(transfer: TransferProposal): TransferMove[] {
+  const first = { from: transfer.from, amount: transfer.amount }
+  return transfer.additional ? [first, transfer.additional] : [first]
+}
+
 export type Proposal =
   | { kind: 'grant'; amount: number }
   | { kind: 'budget'; distribution: Record<Pocket, number> }
-  | { kind: 'transfer'; from: Pocket; to: Pocket; amount: number; invest?: boolean }
+  | TransferProposal
   | { kind: 'choice'; choice: Choice; quote?: PriceQuote; pocket?: Pocket; revisitAt?: number }
 export type ProposalCard = Proposal & { id: string; sceneId?: string; expiresAt: number }
 export interface Obligation { id: string; label: string; orderId: string; pocket: Pocket; amount: number; locked: number; dueChapter: number }
@@ -78,7 +88,7 @@ export interface DecisionRecord {
 }
 export interface ReflectionState {
   kind: 'reflection-v1'; id: string; seed: string; salary: number; revision: number; chapter: number; ownerHash: string
-  stage: Stage; sceneIndex: number; paused: boolean; deferredStage?: Stage
+  stage: Stage; sceneIndex: number; openingSceneIndex?: number; paused: boolean; deferredStage?: Stage
   initialMeaning?: Motivation; surface?: string; motive?: Motivation; reply: Dialogue; openingReply: Dialogue; restartRequested?: boolean
   wallet?: Wallet; obligations: Obligation[]; proposal?: ProposalCard; receipts: Receipt[]; decisions: DecisionRecord[]
   history: Turn[]; memory?: Memory; vision?: Vision; visited: string[]; play?: ReflectionPlay
