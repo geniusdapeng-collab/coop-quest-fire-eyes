@@ -28,7 +28,7 @@ function setStage(state: ReflectionState, stage: Stage) {
 function choices(state: ReflectionState, lead?: string) {
   const scene = currentCase(state)
   say(state, lead ?? (state.motive?.status === 'confirmed' ? '你在意的是「' + short(state.motive.summary, 26) + '」。' : scene?.comparison ?? '你可以按自己的节奏做决定。'),
-    '现在想怎么选', [o('buy', '看购买方案'), o('alternatives', '看看替代'), o('delay', '明天再看')])
+    '现在想怎么选', [o('buy', '看购买方案'), o('alternatives', '看看替代'), o('pass', '放回'), o('delay', '明天再看')])
 }
 
 function front(state: ReflectionState, lead?: string) {
@@ -36,7 +36,8 @@ function front(state: ReflectionState, lead?: string) {
   if (!scene) return
   const prior = state.memory?.summary
   say(state, (lead ?? '') + scene.product.name + '，总价 ' + moneyText(offerQuote(scene.product).total) + '。' + (prior ? '你之前留过「' + short(prior, 15) + '」。' : ''),
-    '这笔钱，你最想买到哪一部分', [o('direct', '直接看怎么选'), o('product', '就想了解这件'), o('terms', '先看交易条款'), o('skip', '跳过原因')])
+    '这笔钱，你最想买到哪一部分', [o('buy', '看购买方案'), o('alternatives', '看看替代'), o('pass', '放回'),
+      o('product', '就想了解这件'), o('terms', '先看交易条款'), o('skip', '跳过原因'), o('direct', '直接看怎么选')])
 }
 
 export function createReflection(id: string, ownerHash: string): ReflectionState {
@@ -451,6 +452,11 @@ export function advance(state: ReflectionState, message: PlayerMessage, now: num
     return
   }
   case 'surface':
+    if (['buy', 'alternatives', 'pass'].includes(control)) {
+      setStage(state, 'decision')
+      decisionStep(state, text, control, skip, now)
+      return
+    }
     if (control === 'direct') {
       setStage(state, 'decision')
       choices(state)

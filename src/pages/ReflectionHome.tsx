@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowDown, BookOpen, CircleCheck, Compass, Egg, Eye, LockKeyhole, Send, Sparkles, Volume2, VolumeX, Wallet, X } from 'lucide-react'
+import { BookOpen, CircleCheck, Compass, Egg, Eye, LockKeyhole, Menu, Send, Volume2, VolumeX, Wallet, X } from 'lucide-react'
 import { trpc } from '@/providers/trpc'
 import {
   accessForTab, draftFor, formatComparison, legacyRunId, recordSession, storeDraft, userTurnLabel,
@@ -12,16 +12,16 @@ import {
 import { offerQuote, reflectionCase } from '@contracts/reflection-catalog'
 import { discoveredCases, FREE_CASES, returnCard, visionSample, type PlayAction } from '@contracts/reflection-play'
 import { trackReflection } from '@/generative/reflection-metrics'
-import { ChickGrowth, ClueCard, Collection, EggNotice, Preview, type ApplyPlay } from './ReflectionPlay'
+import { ClueCard, Collection, EggNotice, PlayDialog, Preview, type ApplyPlay } from './ReflectionPlay'
 import './reflection.css'
 
 const nodes = {
-  entry: '入场仪式', 'entry-check': '入场仪式', funding: '认领模拟资金', budget: '分配三只钱袋',
-  surface: '看看这张价签', depth: '看看真正想要什么', 'depth-check': '确认这一层',
+  entry: '和小鸡聊一句', 'entry-check': '看看小鸡有没有听懂', funding: '领模拟金', budget: '分好三只钱袋',
+  surface: '这件怎么选', depth: '看看真正想要什么', 'depth-check': '确认这一层',
   'vision-invite': '生活预演所', 'vision-name': '生活预演所', 'vision-routine': '生活预演所',
   'vision-resources': '生活预演所', 'vision-plan': '生活预演所', 'vision-preview': '生活预演所',
   'vision-budget': '生活预演所', 'vision-memory': '生活预演所',
-  decision: '做自己的决定', review: '回看这笔选择', complete: '本局记录',
+  decision: '选一种做法', review: '这案完成', complete: '本局记录',
 } as const
 
 function DialogueBubble({ reply }: { reply: Dialogue }) {
@@ -43,26 +43,29 @@ function Quotes({ now, future, total }: { now: number; future: number; total: nu
 
 function WalletSummary({ state }: { state: ReflectionView }) {
   const wallet = state.wallet
-  if (!wallet) return <div className="rf-unfunded"><LockKeyhole size={16} />入场对话进行中</div>
+  if (!wallet) return null
   const available = wallet.unassigned + POCKETS.reduce((sum, pocket) => sum + wallet.available[pocket], 0)
   const locked = state.obligations.reduce((sum, charge) => sum + charge.locked, 0)
   const legacyGap = state.obligations.reduce((sum, charge) => sum + charge.amount - charge.locked, 0)
-  return <section className="rf-wallet" aria-label="模拟钱袋">
-    <div className="rf-wallet-heading"><Wallet size={17}/><span>模拟可用</span><strong data-testid="wallet-available">{moneyText(available)}</strong>
-      {locked > 0 && <small>已锁定 <strong data-testid="wallet-locked">{moneyText(locked)}</strong></small>}
-    </div>
+  return <details className="rf-wallet">
+    <summary><Wallet size={17}/>钱袋 <strong data-testid="wallet-available">{moneyText(available)}</strong>
+      {locked > 0 && <small>另锁 <strong data-testid="wallet-locked">{moneyText(locked)}</strong></small>}
+    </summary>
     <div className="rf-pocket-grid">{POCKETS.map(pocket => <div key={pocket}><span>{POCKET_NAMES[pocket]}</span>
       <strong data-testid={'pocket-' + pocket}>{moneyText(wallet.available[pocket])}</strong>
-      {state.obligations.some(item => item.pocket === pocket && item.locked > 0) && <small>含单列待付款</small>}
     </div>)}</div>
     {wallet.unassigned > 0 && <p>待分配 {moneyText(wallet.unassigned)}</p>}
     {legacyGap > 0 && <p>旧局有 {moneyText(legacyGap)} 待处理承诺。新交易采用当前钱袋。</p>}
-  </section>
+  </details>
+}
+
+const proposalTitles: Record<ProposalCard['kind'], string> = {
+  grant: '领用这笔模拟金', budget: '核对分法', transfer: '核对转袋', choice: '核对这笔选择',
 }
 
 function Proposal({ proposal }: { proposal: ProposalCard }) {
   return <section className="rf-proposal" aria-label="待确认提案" data-testid="proposal" data-kind={proposal.kind}>
-    <h2><LockKeyhole size={17} />待确认</h2>
+    <h2><LockKeyhole size={17} />{proposalTitles[proposal.kind]}</h2>
     {proposal.kind === 'grant' && <p>领用 <strong>{moneyText(proposal.amount)}</strong> 模拟资金</p>}
     {proposal.kind === 'budget' && <dl className="rf-quotes">{POCKETS.map(pocket => <div key={pocket}>
       <dt>{POCKET_NAMES[pocket]}</dt><dd>{moneyText(proposal.distribution[pocket])}</dd>
@@ -71,105 +74,74 @@ function Proposal({ proposal }: { proposal: ProposalCard }) {
     {proposal.kind === 'choice' && <>
       <p>{CHOICE_NAMES[proposal.choice]}{proposal.quote && ' · ' + proposal.quote.label}</p>
       {proposal.quote ? <>
-        <Quotes now={proposal.quote.now} future={proposal.quote.total - proposal.quote.now} total={proposal.quote.total} />
-        <small>{proposal.pocket && POCKET_NAMES[proposal.pocket]}{proposal.quote.future.length > 0 && ' · 确认后锁定尾款'}</small>
+        {proposal.quote.total > proposal.quote.now
+          ? <Quotes now={proposal.quote.now} future={proposal.quote.total - proposal.quote.now} total={proposal.quote.total} />
+          : <p><strong>本次 {moneyText(proposal.quote.now)}</strong> · 无后续扣款</p>}
+        {proposal.quote.total > 0 && <small>{proposal.pocket && POCKET_NAMES[proposal.pocket]}{proposal.quote.future.length > 0 && ' · 确认后锁定尾款'}</small>}
         {proposal.quote.future.map(charge => <p key={charge.label}>{charge.label} · 确认后 {charge.afterChapters} 章 · {moneyText(charge.amount)}</p>)}
       </> : <small>本次 ¥0{proposal.choice === 'delay' && ' · 下次打开对话时回看'}</small>}
     </>}
   </section>
 }
 
-function AnimatedBalance({ final, celebration }: { final: number; celebration: boolean }) {
-  const [display, setDisplay] = useState(final)
-  useEffect(() => {
-    if (!celebration || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const start = performance.now()
-    let frame = 0
-    function step(time: number) {
-      const progress = Math.min(1, (time - start) / 1000)
-      setDisplay(Math.round(final * Math.max(0, progress)))
-      if (progress < 1) frame = requestAnimationFrame(step)
-    }
-    frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
-  }, [celebration, final])
-  return <strong className="rf-grant-display"><span aria-hidden="true">{moneyText(celebration ? display : final)}</span>
-    <span className="rf-sr-only">{moneyText(final)} 模拟资金已到账</span></strong>
-}
-
-function SceneCard({ state, celebration, stopCelebration, earn, busy, act }: {
-  state: ReflectionView; celebration: boolean; stopCelebration: () => void; earn: boolean; busy: boolean; act: ApplyPlay
-}) {
+function CurrentScene({ state, busy, act }: { state: ReflectionView; busy: boolean; act: ApplyPlay }) {
   const scene = state.scene
   const vision = state.vision
-  const quote = scene ? offerQuote(scene.product) : undefined
-  const locked = state.obligations.reduce((sum, item) => sum + item.locked, 0)
   const showVision = state.stage.startsWith('vision-') && state.stage !== 'vision-invite'
-  return <aside className="rf-stage" aria-label="游戏信息">
-    {showVision ? <section className="rf-vision-door">
-      <Compass size={22}/><div><h1>生活预演所</h1><small>从「{scene?.product.name ?? '刚才的价签'}」走进来</small></div>
-    </section> : !scene ? <section className="rf-hero rf-ceremony">
-      <div className="rf-hero-shade" />
-      <div className="rf-hero-copy">
-        <span className="rf-kicker"><Sparkles size={16}/>小鸡下蛋</span>
-        <h1>火眼金睛</h1>
-        {state.stage === 'complete'
-          ? <><p>这一局的选择都在账本里。</p><small>已支付 {moneyText(state.wallet?.paid ?? 0)} · 已占用 {moneyText(locked)}</small></>
-          : state.wallet ? <><p>模拟钱袋已打开</p><AnimatedBalance final={state.wallet.credited} celebration={celebration}/></>
-            : <p>小鸡替你守着一只钱袋。</p>}
-      </div>
-      <img className="rf-ceremony-chick" src="/products/splash-chick.webp" alt="抱着钱袋的小鸡" width="204" height="204" />
-      {celebration && <div className="rf-grant-motion">
-        <div aria-hidden="true">{Array.from({ length: 10 }, (_, index) => <i key={index} style={{ left: (index + 1) * 9 + '%', animationDelay: index * 35 + 'ms' }}>✦</i>)}</div>
-        <button type="button" onClick={stopCelebration}>跳过动画</button>
-      </div>}
-    </section> : <section className={'rf-hero rf-product' + (scene.image ? ' has-photo' : '')}>
-      {scene.image && <img src={scene.image} alt="" className="rf-hero-photo" />}
+  if (showVision) return <section className="rf-panel rf-vision" aria-label="生活预演所">
+    <h2>{vision?.title ?? '生活预演所'}</h2>
+    {vision?.acts ? <p><strong>先试 · ¥0</strong>　{vision.acts.evening}</p> : vision?.routine && <p>{vision.routine}</p>}
+    {vision?.resources && <details><summary>要用到什么</summary><dl className="rf-vision-resources">
+      <div><dt>已有条件</dt><dd>{vision.resources.existing}</dd></div>
+      <div><dt>付费能补足</dt><dd>{vision.resources.paid}</dd></div>
+      <div><dt>也可以先放着</dt><dd>{vision.resources.optional}</dd></div>
+    </dl></details>}
+    {vision?.acts && <details><summary>看完整三幕</summary><div className="rf-acts">{([
+      ['morning', '早晨'], ['day', '白天'], ['evening', '夜晚'],
+    ] as const).map(([key, name]) => <article key={key}><strong>{name}</strong><p>{vision.acts![key]}</p></article>)}</div></details>}
+    {vision?.steps && <details><summary>七天小实验 · ¥0</summary>
+      <ol>{vision.steps.map((item, index) => <li key={index}>{item}</li>)}</ol></details>}
+  </section>
+  if (!scene) return null
+  const quote = offerQuote(scene.product)
+  return <>
+    <section className="rf-hero rf-product">
+      {scene.image && <img src={scene.image} alt="" className="rf-hero-photo"/>}
       <div className="rf-hero-shade"/>
       <div className="rf-hero-copy" data-testid="scene" data-scene={scene.id}>
-        <span className="rf-kicker">{scene.category}</span>
-        <h1>{scene.title}</h1>
-        <p>{scene.product.name}</p>
+        <h2>{scene.product.name}</h2><p>{moneyText(quote.total)} <small>模拟总价</small></p>
       </div>
+    </section>
+    {state.stage === 'vision-invite' && <section className="rf-panel rf-vision-sample">
+      <strong>先试一幕 · ¥0</strong><p>{visionSample(scene).day}</p>
     </section>}
-    {scene && state.stage === 'surface' && <ClueCard key={scene.id} scene={scene} source="case" busy={busy} act={act}/>}
-    {scene && state.stage === 'vision-invite' && <section className="rf-panel rf-vision-sample">
-      <small>先看一幕 · ¥0</small>
-      <strong>{visionSample(scene).title}</strong><p>{visionSample(scene).day}</p>
-    </section>}
-    <ChickGrowth state={state} earn={earn} busy={busy} act={act}/>
-    {!showVision && <WalletSummary state={state}/>}
-    {scene && quote && !showVision && <section className="rf-panel rf-product-facts" aria-label="商品与动机">
-      <h2>{scene.product.name}</h2><Quotes now={quote.now} future={quote.total - quote.now} total={quote.total}/>
-      <p>{scene.product.detail}</p>
-      <div className="rf-motives">
-        <div><strong>此刻想要</strong><span>{state.motive?.status === 'confirmed' && (state.motive.horizon === 'now' || state.motive.tags.includes('即时欲望')) ? state.motive.summary : state.surface ?? '待你表达'}</span></div>
-        <div><strong>以后想保留</strong><span>{state.motive?.status === 'confirmed' && (state.motive.horizon === 'long' || state.motive.tags.includes('长期意愿')) ? state.motive.summary : state.motive?.status === 'skipped' ? '这一层先留空' : '待你确认'}</span></div>
-      </div>
-      {state.motive?.tags.length ? <p className="rf-tags" aria-label={state.motive.status === 'proposed' ? '待确认线索' : '动机线索'}>
-        {state.motive.tags.map(tag => <span key={tag}>{tag}</span>)}
-      </p> : null}
-      <details><summary>同一个目的，还有哪些选择</summary><ul>{scene.alternatives.map(item =>
-        <li key={item.id}><strong>{item.name} · {moneyText(offerQuote(item).total)}</strong><small>{item.detail}</small></li>)}</ul>
-      </details>
-    </section>}
-    {vision && showVision && <section className="rf-panel rf-vision" aria-label="生活预演所">
-      <h2>生活预演所</h2><p><strong>{vision.title ?? '给想过的日子起个名字'}</strong></p>
-      {vision.routine && <p>{vision.routine}</p>}
-      {vision.resources && <dl className="rf-vision-resources">
-        <div><dt>已有条件</dt><dd>{vision.resources.existing}</dd></div>
-        <div><dt>付费能补足</dt><dd>{vision.resources.paid}</dd></div>
-        <div><dt>也可以先放着</dt><dd>{vision.resources.optional}</dd></div>
-      </dl>}
-      {vision.acts && <div className="rf-acts">{([
-        ['morning', '早晨'], ['day', '白天'], ['evening', '夜晚'],
-      ] as const).map(([key, name]) => <article key={key}><strong>{name}</strong><p>{vision.acts![key]}</p></article>)}</div>}
-      {vision.steps && <details open><summary>七天小实验 · ¥0</summary>
-        <ol>{vision.steps.map((item, index) => <li key={index}>{item}</li>)}</ol></details>}
-    </section>}
-    {showVision && <WalletSummary state={state}/>}
-    <p className="rf-simulation">这是虚构消费模拟 · 所有支出以游戏账本计入</p>
-  </aside>
+    {state.stage === 'surface' && !state.paused && <details className="rf-inline-details rf-investigate" onToggle={event => {
+      if (event.currentTarget.open) trackReflection('card_revealed', { scene: scene.id, source: 'case' })
+    }}>
+      <summary>先翻线索</summary>
+      <ClueCard key={scene.id} scene={scene} source="case" busy={busy} act={act} startOpen initialAnswer={state.play?.findings[scene.id]}/>
+    </details>}
+  </>
+}
+
+const mainOptionIds: Partial<Record<ReflectionView['stage'], string[]>> = {
+  surface: ['buy', 'alternatives', 'pass'],
+  decision: ['buy', 'alternatives', 'pass'],
+  review: ['skip', 'next'],
+  'vision-invite': ['vision-quick', 'decide'],
+}
+
+function mainOptions(state: ReflectionView) {
+  const options = state.reply.options
+  if (state.paused) return options.filter(option => option.id === 'resume')
+  if (state.proposal) return options.filter(option => option.id === 'confirm')
+  const offers = options.filter(option => option.id.startsWith('offer:'))
+  if (offers.length) return offers
+  const preferred = mainOptionIds[state.stage]
+  const selected = preferred ? options.filter(option => preferred.includes(option.id)) : []
+  if (selected.length || !options.length) return selected
+  if (state.stage.startsWith('vision-')) return options.filter((option, index) => index === 0 || option.id === 'back')
+  return options.slice(0, state.stage === 'entry' || state.stage === 'depth' ? 3 : 2)
 }
 
 function RecordDrawer({ state, history, loadOlder, more, close }: {
@@ -202,7 +174,7 @@ function RecordDrawer({ state, history, loadOlder, more, close }: {
         <p>在对话里说「今日一案」即可打开每日题。发现四类交易后，可说「本周组合案」。</p>
         {state.memory && <p>已记愿景「{state.memory.title}」<small> · {state.memory.scope === 'profile' ? '可跨局回想' : '只留本局'}</small></p>}
       </details>
-      <details open><summary>完整对话</summary>
+      <details><summary>完整对话</summary>
         {state.openingReply && <p className="rf-opening-record"><strong>{state.openingReply.role}</strong> {state.openingReply.text} {state.openingReply.question}</p>}
         {more && <button type="button" className="rf-quiet" onClick={loadOlder}>载入更早对话</button>}
         {history.length ? <ol className="rf-record-turns">{history.map(turn => <li key={turn.id}>
@@ -224,20 +196,18 @@ export default function ReflectionHome() {
   const [initializing, setInitializing] = useState(true)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [collectionOpen, setCollectionOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [composeOpen, setComposeOpen] = useState(false)
   const [dialogueOpen, setDialogueOpen] = useState(false)
   const [eggToast, setEggToast] = useState(false)
   const [older, setOlder] = useState<Turn[]>([])
   const [more, setMore] = useState<number>()
-  const [celebration, setCelebration] = useState(false)
   const [muted, setMuted] = useState(true)
-  const [follow, setFollow] = useState(true)
   const audio = useRef<AudioContext | undefined>(undefined)
   const started = useRef(false)
   const pending = useRef<PendingMessage | undefined>(undefined)
   const loading = useRef(false)
-  const anchor = useRef<HTMLDivElement>(null)
-  const thread = useRef<HTMLDivElement>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const input = useRef<HTMLInputElement>(null)
   const eggTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const actionLock = useRef(false)
   const measured = useRef(false)
@@ -247,9 +217,6 @@ export default function ReflectionHome() {
     if (entered.sessionId !== next.id) setAccess(adjusted)
     recordSession(adjusted)
     if (animate && next.wallet?.grantReceipt && state?.wallet?.grantReceipt !== next.wallet.grantReceipt) {
-      setCelebration(true)
-      if (timer.current) clearTimeout(timer.current)
-      timer.current = setTimeout(() => setCelebration(false), 1500)
       playTone('coin')
     }
     if (animate && state) {
@@ -301,7 +268,6 @@ export default function ReflectionHome() {
       void openSession(access)
     }
     return () => {
-      if (timer.current) clearTimeout(timer.current)
       if (eggTimer.current) clearTimeout(eggTimer.current)
     }
   // A tab opens its conversation only once. Later sessions are explicit.
@@ -313,9 +279,8 @@ export default function ReflectionHome() {
   }, [eggToast, state && discoveredCases(state).length])
 
   useEffect(() => {
-    if (!follow) return
-    if (thread.current) thread.current.scrollTop = thread.current.scrollHeight
-  }, [state?.revision, waiting, follow])
+    if (state) window.scrollTo({ top: 0 })
+  }, [state?.stage, state?.scene?.id, state?.play?.preview])
 
   useEffect(() => {
     function onVisibility() {
@@ -407,12 +372,12 @@ export default function ReflectionHome() {
     actionLock.current = true
     const sentAt = performance.now()
     setWaiting(true)
-    setFollow(true)
     setNotice('')
     try {
       const result = await client.reflection.send.mutate({ ...access, ...request })
       pending.current = undefined
       if (request.text) changeDraft('')
+      setComposeOpen(next?.id === 'edit' || next?.id === 'review-yes')
       sync(result, access, true)
       trackReflection('dialogue_resolved', { stage: result.stage, source: result.reply.source, waitMs: Math.round(performance.now() - sentAt) })
       if (!state.stage.startsWith('vision-') && result.stage === 'vision-invite') trackReflection('vision_opened', { scene: result.scene?.id })
@@ -468,16 +433,39 @@ export default function ReflectionHome() {
       : '商品放回了，模拟资金留在钱袋。'
     : undefined
 
+  const choices = state ? mainOptions(state) : []
+  const optional = state?.reply.options.filter(option => !choices.some(choice => choice.id === option.id)) ?? []
+  const ordinaryCase = state?.stage === 'surface' && !state.paused && state.reply.options.some(option => option.id === 'product')
+  const wantsText = !!state && ['vision-name', 'vision-routine', 'vision-resources', 'vision-plan'].includes(state.stage)
+  const showInput = composeOpen || wantsText || !!draft
+  const canBookmark = !!last && state?.play?.bookmark?.sceneId !== last.sceneId
+  const reviewReply = !!last && state?.recent.at(-1)?.receiptId !== last.receiptId
+  const showReply = !!state && (state.paused || (!state.proposal && !ordinaryCase && (!last || showInput || reviewReply)))
+
+  function showStory() {
+    setMenuOpen(false)
+    setDialogueOpen(true)
+  }
+
+  function showCollection() {
+    setNotice('')
+    setMenuOpen(false)
+    setCollectionOpen(true)
+  }
+
+  function renderChoice(option: MessageOption, featured = false) {
+    const label = option.id === 'alternatives' ? '换个办法'
+      : state?.stage === 'review' && option.id === 'skip' ? '下一张价签' : option.label
+    return <button type="button" disabled={waiting} key={option.id} className={featured ? 'rf-primary' : ''}
+      onClick={() => void send(option)}>{label}</button>
+  }
+
   return <div className="rf-app">
     <header className="rf-top">
       <div className="rf-brand"><span><Eye size={20}/></span><strong>火眼金睛</strong></div>
       <div className="rf-top-actions">
-        <button type="button" aria-label={muted ? '开启声音' : '静音'} onClick={() => {
-          if (muted) { setMuted(false); playTone('hello', true) }
-          else setMuted(true)
-        }}>{muted ? <VolumeX size={18}/> : <Volume2 size={18}/>}</button>
-        <button type="button" onClick={() => { setNotice(''); setCollectionOpen(true) }} disabled={!state}><Egg size={18}/>{letterReady ? '信封待开' : '图鉴'}</button>
-        <button type="button" onClick={openArchive} disabled={!state} aria-label="记录"><BookOpen size={18}/><span className="rf-record-label">记录</span></button>
+        {letterReady && <button type="button" onClick={showCollection}>信封待开</button>}
+        <button type="button" onClick={() => setMenuOpen(true)} disabled={!state}><Menu size={18}/>菜单</button>
       </div>
     </header>
     {!state ? <main className="rf-loading">
@@ -486,52 +474,65 @@ export default function ReflectionHome() {
       {initializing ? <p role="status">小鸡正在摆好第一张价签…</p> : <><p role="alert">{notice}</p>
         <button className="rf-primary" type="button" onClick={() => void openSession(access)}>重试</button></>}
     </main> : preview ? <>
-      <Preview scene={preview} state={state} busy={waiting} act={interact} onStory={() => setDialogueOpen(true)} earn={eggToast}/>
+      <Preview scene={preview} state={state} busy={waiting} act={interact} onStory={showStory} earn={eggToast}/>
       {notice && !collectionOpen && <p className="rf-play-notice" role="alert">{notice}</p>}
     </> : <main className="rf-layout">
-      <SceneCard state={state} celebration={celebration} stopCelebration={() => setCelebration(false)} earn={eggToast} busy={waiting} act={interact} />
       <section className="rf-conversation" aria-label="与角色继续对话" data-stage={state.stage}>
-        <header><span className="rf-kicker">{nodes[state.stage]}</span><small>{state.paused ? '已暂停' : state.challenge ? (state.challenge.kind === 'daily' ? '今日一案' : '本周组合案') : state.chapter > 0 ? '第 ' + state.chapter + ' 案' : '平行世界'}</small></header>
-        <div className="rf-thread" role="log" aria-live="polite" ref={thread} onScroll={event => {
-          const el = event.currentTarget
-          setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 80)
-        }}>
-          {state.recent.slice(-4).map((turn, index, current) => <div key={turn.id} className="rf-turn">
-            <p className="rf-bubble rf-user">{userTurnLabel(turn)}</p>
-            {index !== current.length - 1 && <DialogueBubble reply={turn.reply}/>}
-          </div>)}
-          <DialogueBubble reply={state.reply}/>
-          {state.proposal && <Proposal proposal={state.proposal}/>}
-          {state.receipts.at(-1)?.kind === 'grant' && <p className="rf-inline-note"><CircleCheck size={16}/>模拟资金已到账</p>}
-          {waiting && <p className="rf-inline-note" role="status">正在回应……</p>}
-          <div ref={anchor}/>
-        </div>
-        {!follow && <button type="button" className="rf-latest" onClick={() => {
-          setFollow(true); anchor.current?.scrollIntoView({ block: 'nearest' })
-        }}><ArrowDown size={15}/>回到最新</button>}
-        <div className="rf-composer">
+        <header><span className="rf-kicker">{state.paused ? '已暂停' : nodes[state.stage]}</span>
+          {state.chapter > 0 && <small>{state.challenge ? state.challenge.kind === 'daily' ? '今日一案' : '本周组合案' : '第 ' + state.chapter + ' 案'}</small>}
+        </header>
+        <div className="rf-thread" aria-live="polite">
+          <CurrentScene key={state.scene?.id ?? state.stage} state={state} busy={waiting} act={interact}/>
           {last && <div className="rf-outcome">
-            <span>本次支出 <strong>{moneyText(last.amount)}</strong></span>
-            <span className="rf-outcome-summary">{outcome ?? last.label}</span>
-            <button type="button" disabled={waiting || state.play?.bookmark?.sceneId === last.sceneId} onClick={() => void interact({ type: 'bookmark', sceneId: last.sceneId })}>
-              {state.play?.bookmark?.sceneId === last.sceneId ? '已夹好信封' : '明天再看一面'}
-            </button>
+            <strong>{last.label} · {moneyText(last.amount)}</strong>
+            {last.total > last.amount && <span>另锁 {moneyText(last.total - last.amount)}</span>}
+            <span>{outcome ?? last.label}</span>
           </div>}
+          {showReply && <DialogueBubble reply={state.reply}/>}
+          {state.proposal && <Proposal proposal={state.proposal}/>}
+          {state.receipts.at(-1)?.kind === 'grant' && state.stage === 'budget' && <p className="rf-inline-note"><CircleCheck size={16}/>15 万模拟金已到账。小鸡提醒你，按自己的节奏节俭地花。</p>}
+          {waiting && <p className="rf-inline-note" role="status">小鸡正在回应…</p>}
+        </div>
+        <div className="rf-composer">
           {notice && !collectionOpen && <p className="rf-notice" role="status">{notice}{pending.current && <button type="button" onClick={() => void send(undefined, true)} disabled={waiting}>重试原消息</button>}</p>}
-          <div className="rf-quick" aria-label="快捷回复">{state.reply.options.map(option => <button type="button"
-            disabled={waiting} key={option.id} className={option.id === 'confirm' || option.id === 'direct' || option.id === 'vision-quick'
-              || (state.stage === 'review' && ['skip', 'next'].includes(option.id)) ? 'rf-primary' : ''} onClick={() => void send(option)}>{state.stage === 'review' && option.id === 'skip' ? '下一张价签' : option.label}</button>)}</div>
-          {state.stage === 'entry' && <button className="rf-quiet" type="button" disabled={waiting} onClick={() => setDialogueOpen(false)}>回免费价签</button>}
-          <form onSubmit={submit}>
+          <div className="rf-quick" aria-label="快捷回复">{choices.map((option, index) =>
+            renderChoice(option, index === 0 && (choices.length === 1 || !['entry', 'surface', 'decision', 'depth'].includes(state.stage))))}</div>
+          {showInput && <form onSubmit={submit}>
             <label htmlFor="reflection-input" className="rf-sr-only">说说你真正想要什么</label>
-            <input id="reflection-input" aria-label="说说你想要什么" autoComplete="off" value={draft} maxLength={500}
-              placeholder="说说你的想法，也可以说「跳过」" onChange={event => changeDraft(event.target.value)} />
+            <input ref={input} id="reflection-input" aria-label="说说你想要什么" autoComplete="off" value={draft} maxLength={500}
+              placeholder="写一句你的想法" onChange={event => changeDraft(event.target.value)} />
             <button type="submit" aria-label="发送消息" className="rf-primary" disabled={waiting || !draft.trim()}><Send size={18}/></button>
-          </form>
-
+          </form>}
+          <div className="rf-secondary">
+            {!wantsText && <button className="rf-text-button" type="button" aria-expanded={showInput} onClick={() => {
+              if (showInput && !draft) setComposeOpen(false)
+              else { setComposeOpen(true); requestAnimationFrame(() => input.current?.focus()) }
+            }}>{showInput && !draft ? '收起输入' : '自己说'}</button>}
+            {(optional.length > 0 || state.stage === 'entry' || last) && <details key={state.stage + ':' + (state.proposal?.id ?? '')} className="rf-inline-details">
+              <summary>更多选项</summary>
+              <div className="rf-more-actions">
+                {optional.map(option => renderChoice(option))}
+                {state.stage === 'entry' && <button type="button" disabled={waiting} onClick={() => setDialogueOpen(false)}>回免费价签</button>}
+                {last && <button type="button" disabled={waiting || !canBookmark} onClick={() => void interact({ type: 'bookmark', sceneId: last.sceneId })}>
+                  {canBookmark ? '明天再看一面' : '已夹好信封'}</button>}
+              </div>
+            </details>}
+          </div>
+          <WalletSummary state={state}/>
         </div>
       </section>
     </main>}
+    {menuOpen && state && <PlayDialog title="菜单" closeLabel="关闭菜单" onClose={() => setMenuOpen(false)}>
+      <div className="rf-menu-actions">
+        {preview && <button type="button" onClick={showStory}>和小鸡聊聊</button>}
+        <button type="button" onClick={showCollection}><Egg size={18}/>图鉴</button>
+        <button type="button" onClick={() => { setMenuOpen(false); openArchive() }}><BookOpen size={18}/>记录</button>
+        <button type="button" aria-label={muted ? '开启声音' : '静音'} onClick={() => {
+          if (muted) { setMuted(false); playTone('hello', true) }
+          else setMuted(true)
+        }}>{muted ? <VolumeX size={18}/> : <Volume2 size={18}/>} {muted ? '开启声音' : '静音'}</button>
+      </div>
+    </PlayDialog>}
     {eggToast && state && !collectionOpen && !preview && <EggNotice amount={discoveredCases(state).length}/>}
     {collectionOpen && state && <Collection state={state} busy={waiting} earn={eggToast} act={interact}
       notice={notice} close={() => { setNotice(''); setCollectionOpen(false) }}/>}

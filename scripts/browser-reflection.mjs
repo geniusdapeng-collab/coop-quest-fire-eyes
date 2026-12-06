@@ -14,7 +14,7 @@ const models = []
 if (output) await mkdir(output, { recursive: true })
 
 const stage = page => page.locator('.rf-conversation')
-const quick = (page, name) => page.locator('.rf-quick').getByRole('button', { name, exact: true })
+const quick = (page, name) => page.locator('.rf-composer').getByRole('button', { name, exact: true })
 const dialog = page => page.getByRole('dialog', { name: '对话与模拟账本' })
 const currentReply = page => page.getByTestId('role-message').last()
 const proposal = page => page.getByTestId('proposal')
@@ -29,17 +29,33 @@ async function shot(page, name) {
   if (output) await page.screenshot({ path: join(output, name + '.png'), animations: 'disabled' })
 }
 
+async function openMenu(page, item) {
+  await page.getByRole('button', { name: '菜单', exact: true }).click()
+  await page.getByRole('dialog', { name: '菜单' }).getByRole('button', { name: item, exact: true }).click()
+}
+
+async function showInput(page) {
+  const field = page.getByRole('textbox', { name: '说说你想要什么' })
+  if (!await field.isVisible()) await page.getByRole('button', { name: '自己说', exact: true }).click()
+  return field
+}
+
 async function send(page, text, node) {
   const response = page.waitForResponse(response => response.url().includes('/api/trpc/reflection.send') && response.request().method() === 'POST')
-  await page.getByRole('textbox', { name: '说说你想要什么' }).fill(text)
+  await (await showInput(page)).fill(text)
   await page.getByRole('button', { name: '发送消息' }).click()
   assert.equal((await response).status(), 200)
   if (node) await at(page, node)
-  await page.getByRole('button', { name: '发送消息' }).isDisabled()
+  if (!node) await page.waitForFunction(() => !document.querySelector('.rf-thread [role=status]'))
 }
 
 async function press(page, text, node) {
   const response = page.waitForResponse(response => response.url().includes('/api/trpc/reflection.send') && response.request().method() === 'POST')
+  const button = quick(page, text)
+  if (!await button.isVisible()) {
+    const more = stage(page).locator('.rf-secondary summary')
+    if (await more.count() && await more.locator('..').getAttribute('open') === null) await more.click()
+  }
   await quick(page, text).click()
   assert.equal((await response).status(), 200)
   if (node) await at(page, node)
@@ -68,7 +84,8 @@ async function contextFor(width, height) {
   const name = width === 320 ? 'compact' : width >= 1000 ? 'desktop' : 'mobile'
   await shot(page, 'play-first-' + name)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
-  await page.getByRole('button', { name: '和小鸡聊聊' }).click()
+  assert.equal(await page.locator('main button').count(), 1)
+  await openMenu(page, '和小鸡聊聊')
   await at(page, 'entry')
   return { page, context, failures }
 }
@@ -106,6 +123,7 @@ async function playFirst() {
     await page.goto(origin)
     await page.getByRole('button', { name: '翻开私宴价签' }).waitFor()
     assert.equal(await stage(page).count(), 0)
+    assert.equal(await page.locator('main button').count(), 1)
     await shot(page, 'play-first-mobile')
     await page.getByRole('button', { name: '翻开私宴价签' }).click()
     await card.getByRole('button', { name: '看看在家 ¥0 的半小时' }).click()
@@ -121,7 +139,7 @@ async function playFirst() {
     assert.equal(await eggCount.textContent(), '2 枚观察蛋')
     await page.reload()
     await page.getByText('小鸡戴上了蜜糖扣环', { exact: true }).waitFor()
-    await page.getByRole('button', { name: '图鉴', exact: true }).click()
+    await openMenu(page, '图鉴')
     const collection = page.getByRole('dialog', { name: '小鸡图鉴' })
     await collection.getByLabel('留一张明天想看的价签').selectOption('supper')
     await collection.getByRole('button', { name: '夹进明天的信封' }).click()
@@ -151,7 +169,7 @@ async function travelAndVision() {
     assert.match(await proposal(page).textContent(), /150,000/)
     await send(page, '确认领取', 'budget')
     await assertWallet(page, 150000)
-    assert.match(await currentReply(page).textContent(), /节俭地花/)
+    assert.match(await page.getByText(/15 万模拟金已到账/).textContent(), /节俭地花/)
     await shot(page, 'mobile-wallet')
     await press(page, '确认分法', 'surface')
     assert.equal(await page.getByTestId('scene').getAttribute('data-scene'), 'supper')
@@ -214,7 +232,7 @@ async function travelAndVision() {
     await press(page, '下一张价签', 'surface')
     assert.equal(await page.getByTestId('wallet-locked').count(), 0)
     await assertWallet(page, 47200)
-    await page.getByRole('button', { name: '记录', exact: true }).click()
+    await openMenu(page, '记录')
     await dialog(page).waitFor()
     assert.match(await dialog(page).textContent(), /环球旅行尾款/)
     assert.equal(await dialog(page).getByText('开局模拟资金', { exact: true }).count(), 1)
@@ -229,6 +247,8 @@ async function desktopAndCompact() {
     const { context, page, failures } = await contextFor(width, height)
     try {
       await page.evaluate(() => document.fonts.ready)
+      assert.equal(await page.getByRole('textbox', { name: '说说你想要什么' }).count(), 0)
+      await showInput(page)
       await page.waitForFunction(() => {
         const composer = document.querySelector('#reflection-input')
         if (!composer) return false
@@ -239,13 +259,18 @@ async function desktopAndCompact() {
       }, undefined, { timeout: 5_000 })
       await shot(page, name + '-entry')
       await skipOpening(page)
-      await skipReasons(page)
-      await press(page, '明天再看')
+      assert.equal(await page.locator('.rf-quick button').count(), 3)
+      await shot(page, name + '-choices')
+      await press(page, '看购买方案', 'decision')
+      assert.equal(await proposal(page).getAttribute('data-kind'), 'choice')
+      await assertWallet(page, 150000)
+      await press(page, '取消提案', 'decision')
+      await press(page, '明天再看', 'decision')
       await press(page, '确认这次决定', 'review')
       await page.reload()
       await at(page, 'review')
       await assertWallet(page, 150000)
-      await page.getByRole('button', { name: '记录', exact: true }).click()
+      await openMenu(page, '记录')
       await dialog(page).getByText('完整对话', { exact: true }).waitFor()
       await shot(page, name + '-records')
       await dialog(page).getByRole('button', { name: '关闭记录' }).click()
@@ -253,7 +278,7 @@ async function desktopAndCompact() {
       assert.match(await stage(page).locator('header').first().textContent(), /今日一案/)
       await assertWallet(page, 150000)
       assert.deepEqual(failures, [])
-      result.push({ route: name, viewport: [width, height], openingSkippedButConfirmed: true, deferredNoCharge: true, restored: true, dailyWalletUnchanged: true, errors: failures })
+      result.push({ route: name, viewport: [width, height], openingSkippedButConfirmed: true, quoteInOneTap: true, composerOnDemand: true, deferredNoCharge: true, restored: true, dailyWalletUnchanged: true, errors: failures })
     } finally { await context.close() }
   }
 }
