@@ -63,6 +63,12 @@ async function contextFor(width, height) {
     }
   })
   await page.goto(origin)
+  await page.getByRole('button', { name: '翻开私宴价签' }).waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  const name = width === 320 ? 'compact' : width >= 1000 ? 'desktop' : 'mobile'
+  await shot(page, 'play-first-' + name)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
+  await page.getByRole('button', { name: '和小鸡聊聊' }).click()
   await at(page, 'entry')
   return { page, context, failures }
 }
@@ -86,6 +92,51 @@ async function assertWallet(page, expected) {
     const raw = document.querySelector('[data-testid="wallet-available"]')?.textContent ?? ''
     return Number(raw.replace(/[^0-9.]/g, '')) === value
   }, expected)
+}
+
+async function playFirst() {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('response', response => { if (response.url().startsWith(origin) && response.status() >= 400) errors.push(String(response.status())) })
+  const card = page.getByTestId('clue-card')
+  const eggCount = page.getByTestId('egg-count')
+  try {
+    await page.goto(origin)
+    await page.getByRole('button', { name: '翻开私宴价签' }).waitFor()
+    assert.equal(await stage(page).count(), 0)
+    await shot(page, 'play-first-mobile')
+    await page.getByRole('button', { name: '翻开私宴价签' }).click()
+    await card.getByRole('button', { name: '看看在家 ¥0 的半小时' }).click()
+    await page.getByTestId('clue-result').waitFor()
+    assert.equal(await eggCount.textContent(), '1 枚观察蛋')
+    assert.equal(await wallet(page).count(), 0)
+    await shot(page, 'play-first-egg-mobile')
+    await page.getByRole('button', { name: '再翻一张' }).click()
+    await page.getByRole('button', { name: '拆开六周私教计划' }).click()
+    await card.getByRole('button', { name: '先用现有条件走十分钟' }).click()
+    await page.getByRole('button', { name: '戴上扣环' }).click()
+    await page.getByText('小鸡戴上了蜜糖扣环', { exact: true }).waitFor()
+    assert.equal(await eggCount.textContent(), '2 枚观察蛋')
+    await page.reload()
+    await page.getByText('小鸡戴上了蜜糖扣环', { exact: true }).waitFor()
+    await page.getByRole('button', { name: '图鉴', exact: true }).click()
+    const collection = page.getByRole('dialog', { name: '小鸡图鉴' })
+    await collection.getByLabel('留一张明天想看的价签').selectOption('supper')
+    await collection.getByRole('button', { name: '夹进明天的信封' }).click()
+    await collection.getByText(/明天打开，晚来仍在/).waitFor()
+    await shot(page, 'play-collection-mobile')
+    await collection.getByRole('button', { name: '关闭图鉴' }).click()
+    await page.getByRole('button', { name: '和小鸡聊聊' }).click()
+    await at(page, 'entry')
+    assert.match(await currentReply(page).textContent(), /这一面已经收到图鉴/)
+    await press(page, '还没想清楚', 'entry-check')
+    await press(page, '留空继续', 'funding')
+    assert.equal(await wallet(page).count(), 0)
+    assert.deepEqual(errors, [])
+    result.push({ route: 'play-first', visibleEggs: 2, accessoryRestored: true, bookmarkSaved: true, previewNoWallet: true, errors })
+  } finally { await context.close() }
 }
 
 async function travelAndVision() {
@@ -140,7 +191,7 @@ async function travelAndVision() {
     await send(page, '选零元先试七天')
     await press(page, '确认这次决定', 'review')
     await assertWallet(page, 143200)
-    await press(page, '跳过复盘', 'surface')
+    await press(page, '下一张价签', 'surface')
 
     assert.equal(await page.getByTestId('scene').getAttribute('data-scene'), 'world')
     await skipReasons(page)
@@ -156,11 +207,11 @@ async function travelAndVision() {
     await assertWallet(page, 47200)
     assert.equal(money(await page.getByTestId('wallet-locked').textContent()), 72000)
     await shot(page, 'mobile-travel-locked')
-    await press(page, '跳过复盘', 'surface')
+    await press(page, '下一张价签', 'surface')
     await skipReasons(page)
     await send(page, '先放回')
     await press(page, '确认这次决定', 'review')
-    await press(page, '跳过复盘', 'surface')
+    await press(page, '下一张价签', 'surface')
     assert.equal(await page.getByTestId('wallet-locked').count(), 0)
     await assertWallet(page, 47200)
     await page.getByRole('button', { name: '记录', exact: true }).click()
@@ -210,6 +261,7 @@ async function desktopAndCompact() {
 try {
   await travelAndVision()
   await desktopAndCompact()
+  await playFirst()
   const livePassed = models.length >= 3 && models.every(item => /deepseek/i.test(item.model))
     && result[0]?.initialSource === 'model' && result[0]?.visionSource === 'model'
   const receipt = { requiredLiveModel: requireModel, livePassed, at: new Date().toISOString(), origin, results: result, modelResponses: [...new Map(models.map(model => [model.responseId, model])).values()] }

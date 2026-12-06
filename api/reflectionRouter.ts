@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import type { ReflectionState, ReflectionView } from '../contracts/reflection'
+import { shanghaiDay } from '../contracts/reflection-play'
+import { applyPlay } from './reflection/play'
 import { createRouter, publicQuery } from './middleware'
 import { findReflection, findRun, insertReflection, updateReflection } from './queries/runs'
 import { advance, budgetFor, createReflection, currentCase, shouldReadModel } from './reflection/engine'
@@ -35,7 +37,7 @@ function view(state: ReflectionState): ReflectionView {
   void salary
   const sinceFunding = !state.wallet && state.stage !== 'funding'
   const scene = sinceFunding || state.stage === 'funding' || state.stage === 'budget' ? undefined : currentCase(state)
-  return { ...visible, scene, recent: history.slice(-24).map(stripFingerprint), pastCount: history.length }
+  return { ...visible, scene, playDay: shanghaiDay(Date.now()), recent: history.slice(-24).map(stripFingerprint), pastCount: history.length }
 }
 
 function stripFingerprint<T extends { fingerprint?: string }>(row: T) {
@@ -79,10 +81,18 @@ export const reflectionRouter = createRouter({
       }
     }
     const state = createReflection(input.sessionId, ownerHash)
+    state.play = { firstDay: shanghaiDay(Date.now()), preview: 0, findings: {} }
     if (input.previousSessionId) {
       const previous = await findReflection(input.previousSessionId)
-      if (previous?.ownerHash === ownerHash && previous.memory?.scope === 'profile') {
-        state.memory = { ...previous.memory, sourceStart: undefined }
+      if (previous?.ownerHash === ownerHash) {
+        if (previous.memory?.scope === 'profile') state.memory = { ...previous.memory, sourceStart: undefined }
+        if (previous.play || previous.visited.length) {
+          state.play = {
+            firstDay: previous.play?.firstDay ?? shanghaiDay(previous.history[0]?.at ?? Date.now()),
+            ...previous.play, preview: 0,
+            findings: { ...Object.fromEntries(previous.visited.map(id => [id, 'previous'])), ...previous.play?.findings },
+          }
+        }
       }
     }
     try {
@@ -105,6 +115,27 @@ export const reflectionRouter = createRouter({
     const end = Math.min(state.history.length, input.before ?? state.history.length)
     const start = Math.max(0, end - 24)
     return { turns: state.history.slice(start, end).map(stripFingerprint), before: start || undefined }
+  }),
+
+  play: publicQuery.input(z.object({
+    ...access,
+    expectedRevision: z.number().int().positive(),
+    action: z.discriminatedUnion('type', [
+      z.object({ type: z.literal('compare'), sceneId: z.string().max(64), answer: z.string().max(64),
+        source: z.enum(['preview', 'case', 'daily', 'album']) }),
+      z.object({ type: z.literal('next-preview') }),
+      z.object({ type: z.literal('equip') }),
+      z.object({ type: z.literal('bookmark'), sceneId: z.string().max(64) }),
+      z.object({ type: z.literal('finish-album') }),
+    ]),
+  })).mutation(async ({ input }) => {
+    const state = await readOwned(input.sessionId, input.browserKey)
+    if (state.revision !== input.expectedRevision) throw stale()
+    if (!applyPlay(state, input.action, Date.now())) {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '这张线索现在不能操作，请查看当前价签。' })
+    }
+    if (!await updateReflection(state, input.expectedRevision)) throw stale()
+    return view(state)
   }),
 
   send: publicQuery.input(messageSchema).mutation(async ({ input }) => {

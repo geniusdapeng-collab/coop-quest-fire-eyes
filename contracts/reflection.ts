@@ -1,3 +1,5 @@
+import type { ReflectionPlay } from './reflection-play'
+
 export const OPENING_BALANCE = 15_000_000
 export const POCKETS = ['care', 'future', 'joy'] as const
 export type Pocket = typeof POCKETS[number]
@@ -79,12 +81,12 @@ export interface ReflectionState {
   stage: Stage; sceneIndex: number; paused: boolean; deferredStage?: Stage
   initialMeaning?: Motivation; surface?: string; motive?: Motivation; reply: Dialogue; openingReply: Dialogue; restartRequested?: boolean
   wallet?: Wallet; obligations: Obligation[]; proposal?: ProposalCard; receipts: Receipt[]; decisions: DecisionRecord[]
-  history: Turn[]; memory?: Memory; vision?: Vision; visited: string[]
+  history: Turn[]; memory?: Memory; vision?: Vision; visited: string[]; play?: ReflectionPlay
   replay?: { previousIndex: number; recordId: string }
   challenge?: { kind: 'daily' | 'weekly'; queue: number[]; returnIndex: number }
 }
 export type ReflectionView = Omit<ReflectionState, 'ownerHash' | 'history' | 'seed' | 'salary'> & {
-  scene?: ReflectionCase; recent: Turn[]; pastCount: number
+  scene?: ReflectionCase; recent: Turn[]; pastCount: number; playDay: number
 }
 export const moneyText = (cents: number) => new Intl.NumberFormat('zh-CN', {
   style: 'currency', currency: 'CNY', maximumFractionDigits: 2, minimumFractionDigits: 0,

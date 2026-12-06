@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { REFLECTION_CASES, offerQuote } from '../contracts/reflection-catalog'
+import { albumThemes, discoveredCases, returnCard, type PlayAction } from '../contracts/reflection-play'
 import { DEFAULT_POCKETS, OPENING_BALANCE, type ReflectionView } from '../contracts/reflection'
 import { reflectionRouter } from './reflectionRouter'
 import { insertRun } from './queries/runs'
@@ -35,6 +36,7 @@ function input(state: ReflectionView, text?: string, optionId?: string) {
 
 const say = (state: ReflectionView, text: string) => caller.send(input(state, text))
 const click = (state: ReflectionView, optionId: string) => caller.send(input(state, undefined, optionId))
+const play = (state: ReflectionView, action: PlayAction) => caller.play({ ...auth, expectedRevision: state.revision, action })
 
 async function enroll() {
   let state = await caller.open(auth)
@@ -240,6 +242,86 @@ describe('平行世界对话与模拟钱袋', () => {
     for (const _ of [1, 2, 3]) state = await nextFromSkip(state)
     expect(state.challenge).toBeUndefined()
     expect(state.wallet?.available).toEqual(DEFAULT_POCKETS)
+  })
+
+  it('先试玩再开钱包，并发比较只收一枚，重复与跨局沿用发现', async () => {
+    let state = await caller.open(auth)
+    const tea = { type: 'compare', sceneId: 'supper', answer: 'tea', source: 'preview' } as const
+    await expect(play(state, { ...tea, sceneId: 'world' })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    await expect(play(state, { ...tea, answer: 'forged-answer' })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    await expect(play(state, { type: 'equip' })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    await expect(caller.play({ ...auth, browserKey: key(), expectedRevision: state.revision, action: tea })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    const race = await Promise.allSettled([play(state, tea), play(state, tea)])
+    expect(race.filter(row => row.status === 'fulfilled')).toHaveLength(1)
+    state = await caller.get(auth)
+    expect(discoveredCases(state)).toEqual(['supper'])
+    expect(state.wallet).toBeUndefined()
+    expect(state.receipts).toEqual([])
+    state = await play(state, { ...tea, answer: 'doughnut' })
+    expect(state.play?.findings.supper).toBe('tea')
+    state = await play(state, { type: 'next-preview' })
+    state = await play(state, { type: 'compare', sceneId: 'energy', answer: 'seven-days', source: 'preview' })
+    state = await play(state, { type: 'equip' })
+    expect(discoveredCases(state)).toEqual(['supper', 'energy'])
+    expect(state.wallet).toBeUndefined()
+    state = await click(state, 'skip')
+    state = await click(state, 'open-blank')
+    expect(state.stage).toBe('funding')
+    await expect(play(state, tea)).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    const clean = await caller.open({ ...auth, sessionId: crypto.randomUUID(), previousSessionId: state.id })
+    expect(clean.play?.equipped).toBe(true)
+    expect(clean.wallet).toBeUndefined()
+    expect(discoveredCases(clean)).toEqual(['supper', 'energy'])
+  })
+
+  it('过上海午夜才开放信封，四类主题能补齐并查看首周相册，始终不动余额', async () => {
+    const day = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-06T15:59:59Z'))
+    let state = await enroll()
+    const wallet = structuredClone(state.wallet)
+    const tea = { type: 'compare', sceneId: 'supper', answer: 'tea', source: 'case' } as const
+    state = await play(state, tea)
+    state = await play(state, { type: 'bookmark', sceneId: 'supper' })
+    expect(returnCard(state, state.playDay).kind).toBe('daily')
+    await expect(play(state, { type: 'finish-album' })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    day.mockReturnValue(Date.parse('2026-12-07T16:01:00Z'))
+    state = await caller.get(auth)
+    expect(returnCard(state, state.playDay)).toMatchObject({ kind: 'letter', sceneId: 'supper', complete: false })
+    state = await play(state, { ...tea, source: 'daily' })
+    expect(state.play?.bookmark).toBeUndefined()
+    expect(returnCard(state, state.playDay)).toMatchObject({ kind: 'daily', sceneId: 'supper', complete: true })
+    await expect(play(state, { ...tea, source: 'daily' })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    for (const [sceneId, answer] of [['energy', 'seven-days'], ['world', 'with-tail'], ['family-photo', 'daily-film']]) {
+      state = await play(state, { type: 'compare', sceneId, answer, source: 'album' })
+    }
+    state = await play(state, { type: 'finish-album' })
+    expect(albumThemes(state).every(theme => theme.found)).toBe(true)
+    expect(state.play?.albumComplete).toBe(true)
+    expect(state.stage).toBe('surface')
+    expect(state.wallet).toEqual(wallet)
+    expect(state.receipts.map(item => item.kind)).toEqual(['grant', 'budget'])
+  })
+
+  it('愿景可以先试一幕并修改，再回原价签，跳过时没有新账目', async () => {
+    let state = await enroll()
+    state = await click(state, 'direct')
+    expect(state.stage).toBe('decision')
+    state = await say(state, '放回')
+    state = await click(state, 'confirm')
+    state = await click(state, 'skip')
+    state = await click(state, 'product')
+    state = await click(state, 'feel-long')
+    state = await click(state, 'accept')
+    expect(state.stage).toBe('vision-invite')
+    state = await click(state, 'vision-quick')
+    expect(state.stage).toBe('vision-preview')
+    expect(state.vision?.acts?.evening).toContain('走十分钟')
+    expect(state.vision?.steps).toHaveLength(7)
+    state = await say(state, '夜晚下雨就在屋里走十分钟')
+    expect(state.vision?.acts?.evening).toContain('屋里')
+    state = await click(state, 'back')
+    expect(state.scene?.id).toBe('energy')
+    expect(state.receipts.map(item => item.kind)).toEqual(['grant', 'budget', 'decision'])
+    expect(state.wallet?.paid).toBe(0)
   })
 
   it('旧档一次接管，继续使用旧余款，与新档和他人分开', async () => {
